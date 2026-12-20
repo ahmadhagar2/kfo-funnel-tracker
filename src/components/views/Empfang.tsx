@@ -1,12 +1,11 @@
 import { useState, useRef, useCallback } from 'react';
-import { FunnelEntry, Standort, Werttyp, WERTTYP_LABELS, WERTTYP_COLORS, User, KONTAKT_TYPEN } from '../../types';
+import { FunnelEntry, Standort, Werttyp, WERTTYP_LABELS, WERTTYP_COLORS, KONTAKT_TYPEN } from '../../types';
 import { today } from '../../lib/dateUtils';
 import { buildExportRows, serializeCsv, EXPORT_HEADER } from '../../lib/csvExport';
 import { SavedInfo } from '../../App';
 
 interface Props {
   entries: FunnelEntry[];
-  users: User[];
   standort: Standort;
   benutzer: string;
   standortQuelle: string;
@@ -16,9 +15,7 @@ interface Props {
   decrementOrRemove: (p: { standort: Standort; bereich: 'Empfang'; mitarbeiter: string; werttyp: Werttyp }) => Promise<void>;
   onSaved: (info: SavedInfo) => void;
   onOpenUserModal: () => void;
-  addUser: (name: string) => Promise<void>;
-  renameUser: (id: string, name: string) => Promise<void>;
-  deleteUser: (id: string) => Promise<void>;
+  istLeitung: boolean;
 }
 
 const KONTAKT_TILES: { werttyp: Werttyp; hint: string }[] = [
@@ -37,7 +34,7 @@ const FUNNEL_ROW3: { werttyp: Werttyp; hint: string }[] = [
   { werttyp: 'kv_abgegeben', hint: 'Retainer / Kostenvoranschlag' },
 ];
 
-export default function Empfang({ entries, standort, benutzer, standortQuelle, benutzerQuelle, addEntry, removeEntry, decrementOrRemove, onSaved, onOpenUserModal }: Props) {
+export default function Empfang({ entries, standort, benutzer, standortQuelle, benutzerQuelle, istLeitung, addEntry, removeEntry, decrementOrRemove, onSaved, onOpenUserModal }: Props) {
   const mitarbeiter = benutzer;
   const [flashTile, setFlashTile] = useState<string | null>(null);
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -116,11 +113,13 @@ export default function Empfang({ entries, standort, benutzer, standortQuelle, b
 
   return (
     <div className="empfang">
-      <div className="meta-bar">
-        <button className="icon-button" onClick={onOpenUserModal}>Benutzer</button>
-        <button className="icon-button" onClick={() => exportCsv('analyse')}>CSV Analyse</button>
-        <button className="icon-button" onClick={() => exportCsv('excel')}>CSV Excel DE</button>
-      </div>
+      {istLeitung && (
+        <div className="meta-bar">
+          <button className="icon-button" onClick={onOpenUserModal}>Benutzer</button>
+          <button className="icon-button" onClick={() => exportCsv('analyse')}>CSV Analyse</button>
+          <button className="icon-button" onClick={() => exportCsv('excel')}>CSV Excel DE</button>
+        </div>
+      )}
       <div className="day-summary">
         <div className="summary-card" style={{ borderColor: '#1a6fd4' }}>
           <span className="summary-value">{kontakteToday}</span>

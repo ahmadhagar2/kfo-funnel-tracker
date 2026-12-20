@@ -1,33 +1,55 @@
 import { useState } from 'react';
-import { User } from '../types';
+import { Rolle, User } from '../types';
 
 interface Props {
   users: User[];
-  addUser: (name: string) => Promise<void>;
-  renameUser: (id: string, name: string) => Promise<void>;
-  deleteUser: (id: string) => Promise<void>;
+  meId: string;
+  addUser: (name: string, rolle: Rolle, pin?: string) => Promise<void>;
+  updateUser: (id: string, changes: { name?: string; rolle?: Rolle; aktiv?: boolean; pin?: string }) => Promise<void>;
   onClose: () => void;
 }
 
-export default function UserModal({ users, addUser, renameUser, deleteUser, onClose }: Props) {
+const ROLLEN_LABEL: Record<Rolle, string> = { erfassung: 'Erfassung', leitung: 'Leitung' };
+const PIN_OK = /^\d{6,12}$/;
+
+export default function UserModal({ users, meId, addUser, updateUser, onClose }: Props) {
   const [newName, setNewName] = useState('');
+  const [newRolle, setNewRolle] = useState<Rolle>('erfassung');
+  const [newPin, setNewPin] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  const run = async (fn: () => Promise<void>) => {
+    setError(null);
+    try {
+      await fn();
+      return true;
+    } catch (err) {
+      setError((err as Error).message);
+      return false;
+    }
+  };
 
   const handleAdd = async () => {
     if (!newName.trim()) return;
-    await addUser(newName);
-    setNewName('');
-  };
-
-  const startRename = (user: User) => {
-    setEditingId(user.id);
-    setEditName(user.name);
+    if (newPin && !PIN_OK.test(newPin)) return setError('PIN muss 6 bis 12 Ziffern haben.');
+    if (await run(() => addUser(newName, newRolle, newPin || undefined))) {
+      setNewName('');
+      setNewPin('');
+      setNewRolle('erfassung');
+    }
   };
 
   const handleRename = async (id: string) => {
-    await renameUser(id, editName);
-    setEditingId(null);
+    if (await run(() => updateUser(id, { name: editName }))) setEditingId(null);
+  };
+
+  const handlePin = async (u: User) => {
+    const pin = prompt(`Neue persönliche PIN für ${u.name} (6 bis 12 Ziffern):`);
+    if (pin === null) return;
+    if (!PIN_OK.test(pin)) return setError('PIN muss 6 bis 12 Ziffern haben.');
+    if (await run(() => updateUser(u.id, { pin }))) alert(`PIN für ${u.name} gesetzt. Bitte persönlich mitteilen.`);
   };
 
   return (
@@ -41,7 +63,7 @@ export default function UserModal({ users, addUser, renameUser, deleteUser, onCl
         <div className="modal-body">
           <div className="user-list">
             {users.map((u) => (
-              <div key={u.id} className="user-row">
+              <div key={u.id} className={'user-row' + (u.aktiv ? '' : ' inaktiv')}>
                 {editingId === u.id ? (
                   <>
                     <input
@@ -54,27 +76,40 @@ export default function UserModal({ users, addUser, renameUser, deleteUser, onCl
                         if (e.key === 'Escape') setEditingId(null);
                       }}
                     />
-                    <button className="btn-small" onClick={() => handleRename(u.id)}>
-                      Speichern
-                    </button>
-                    <button className="btn-small secondary" onClick={() => setEditingId(null)}>
-                      Abbrechen
-                    </button>
+                    <button className="btn-small" onClick={() => handleRename(u.id)}>Speichern</button>
+                    <button className="btn-small secondary" onClick={() => setEditingId(null)}>Abbrechen</button>
                   </>
                 ) : (
                   <>
-                    <span className="user-name">{u.name}</span>
-                    <button className="btn-small" onClick={() => startRename(u)}>
+                    <span className="user-name">
+                      {u.name}
+                      {!u.hat_pin && u.aktiv && <span className="user-role">· ohne PIN</span>}
+                    </span>
+                    <select
+                      value={u.rolle}
+                      disabled={u.id === meId}
+                      onChange={(e) => run(() => updateUser(u.id, { rolle: e.target.value as Rolle }))}
+                    >
+                      {(Object.keys(ROLLEN_LABEL) as Rolle[]).map((r) => (
+                        <option key={r} value={r}>{ROLLEN_LABEL[r]}</option>
+                      ))}
+                    </select>
+                    <button className="btn-small" onClick={() => { setEditingId(u.id); setEditName(u.name); }}>
                       Umbenennen
                     </button>
-                    <button
-                      className="btn-small danger"
-                      onClick={() => {
-                        if (confirm(`"${u.name}" wirklich löschen?`)) deleteUser(u.id);
-                      }}
-                    >
-                      Löschen
-                    </button>
+                    <button className="btn-small" onClick={() => handlePin(u)}>PIN</button>
+                    {u.id !== meId && (
+                      <button
+                        className={'btn-small' + (u.aktiv ? ' danger' : '')}
+                        onClick={() => {
+                          if (!u.aktiv || confirm(`"${u.name}" deaktivieren? Bisherige Einträge bleiben erhalten.`)) {
+                            run(() => updateUser(u.id, { aktiv: !u.aktiv }));
+                          }
+                        }}
+                      >
+                        {u.aktiv ? 'Deaktivieren' : 'Aktivieren'}
+                      </button>
+                    )}
                   </>
                 )}
               </div>
@@ -86,14 +121,27 @@ export default function UserModal({ users, addUser, renameUser, deleteUser, onCl
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
               placeholder="Neuer Benutzer"
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') handleAdd();
-              }}
+              onKeyDown={(e) => { if (e.key === 'Enter') handleAdd(); }}
             />
-            <button className="btn-small" onClick={handleAdd}>
-              Hinzufügen
-            </button>
+            <input
+              value={newPin}
+              onChange={(e) => setNewPin(e.target.value.replace(/\D/g, ''))}
+              placeholder="PIN (6–12 Ziffern)"
+              inputMode="numeric"
+              maxLength={12}
+            />
+            <select value={newRolle} onChange={(e) => setNewRolle(e.target.value as Rolle)}>
+              {(Object.keys(ROLLEN_LABEL) as Rolle[]).map((r) => (
+                <option key={r} value={r}>{ROLLEN_LABEL[r]}</option>
+              ))}
+            </select>
+            <button className="btn-small" onClick={handleAdd}>Hinzufügen</button>
           </div>
+          {error && <p className="user-error">{error}</p>}
+          <p className="user-hint">
+            Erfassung: Tippen und heutige Einträge korrigieren. Leitung: zusätzlich Export, ältere Einträge löschen,
+            Benutzer verwalten. Deaktivierte Personen können sich nicht mehr anmelden.
+          </p>
         </div>
       </div>
     </div>

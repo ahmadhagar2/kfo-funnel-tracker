@@ -27,9 +27,14 @@ export interface FunnelEntry {
   benutzer_quelle?: string;
 }
 
+export type Rolle = 'erfassung' | 'leitung';
+
 export interface User {
   id: string;
   name: string;
+  rolle: Rolle;
+  aktiv: boolean;
+  hat_pin: boolean;
 }
 
 export const KONTAKT_TYPEN: Werttyp[] = [

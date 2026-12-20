@@ -1,52 +1,63 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
-import { supabase } from '../lib/supabase';
+import { api, post, del } from '../lib/api';
 import { FunnelEntry, Werttyp, Standort, Bereich } from '../types';
-import { today, nowTime } from '../lib/dateUtils';
+import { today } from '../lib/dateUtils';
 
-export function useEntries() {
+interface Page {
+  entries: FunnelEntry[];
+  nextCursor: string | null;
+}
+
+// Lädt alle Einträge seitenweise (je 1000), damit nichts abgeschnitten wird.
+async function loadAll(): Promise<FunnelEntry[]> {
+  const all: FunnelEntry[] = [];
+  let cursor: string | null = null;
+  do {
+    const q: string = cursor ? '?cursor=' + encodeURIComponent(cursor) : '';
+    const page: Page = await api<Page>('/entries' + q);
+    all.push(...page.entries);
+    cursor = page.nextCursor;
+  } while (cursor);
+  return all;
+}
+
+export function useEntries(enabled: boolean) {
   const [entries, setEntries] = useState<FunnelEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [realtimeConnected, setRealtimeConnected] = useState(false);
-  const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
+  const loadSeq = useRef(0);
 
   const fetchEntries = useCallback(async () => {
-    const { data, error } = await supabase
-      .from('funnel_entries')
-      .select('*')
-      .order('datum', { ascending: false })
-      .order('uhrzeit', { ascending: false });
-    if (error) {
+    const seq = ++loadSeq.current;
+    try {
+      const data = await loadAll();
+      if (seq === loadSeq.current) setEntries(data);
+    } catch (error) {
       console.error('Error fetching entries:', error);
-      return;
+    } finally {
+      setLoading(false);
     }
-    setEntries(data as FunnelEntry[]);
-    setLoading(false);
   }, []);
 
   useEffect(() => {
+    if (!enabled) return;
+    setLoading(true);
     fetchEntries();
 
-    const channel = supabase
-      .channel('funnel_entries_realtime')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'funnel_entries' },
-        () => {
-          fetchEntries();
-        }
-      )
-      .subscribe((status) => {
-        setRealtimeConnected(status === 'SUBSCRIBED');
-      });
-
-    channelRef.current = channel;
+    // Live-Aktualisierung über Server-Sent Events; Browser verbindet sich selbst neu.
+    const es = new EventSource('/api/events');
+    es.addEventListener('hello', () => {
+      setRealtimeConnected(true);
+      fetchEntries(); // nach Wiederverbindung Verpasstes nachladen
+    });
+    es.addEventListener('entries', () => fetchEntries());
+    es.onerror = () => setRealtimeConnected(false);
 
     return () => {
-      if (channelRef.current) {
-        supabase.removeChannel(channelRef.current);
-      }
+      es.close();
+      setRealtimeConnected(false);
     };
-  }, [fetchEntries]);
+  }, [enabled, fetchEntries]);
 
   const addEntry = useCallback(
     async (params: {
@@ -57,25 +68,30 @@ export function useEntries() {
       standort_quelle?: string;
       benutzer_quelle?: string;
     }) => {
-      const { error } = await supabase.from('funnel_entries').insert({
-        datum: today(),
-        uhrzeit: nowTime(),
-        standort: params.standort,
-        bereich: params.bereich,
-        mitarbeiter: params.mitarbeiter,
-        werttyp: params.werttyp,
-        anzahl: 1,
-        standort_quelle: params.standort_quelle ?? 'unbekannt',
-        benutzer_quelle: params.benutzer_quelle ?? 'unbekannt',
-      });
-      if (error) console.error('Error adding entry:', error);
+      // mitarbeiter, Datum und Uhrzeit setzt der Server (angemeldete Person, Zeitzone Berlin).
+      try {
+        await post('/entries', {
+          standort: params.standort,
+          bereich: params.bereich,
+          werttyp: params.werttyp,
+          standort_quelle: params.standort_quelle ?? 'unbekannt',
+          benutzer_quelle: params.benutzer_quelle ?? 'login',
+        });
+      } catch (error) {
+        console.error('Error adding entry:', error);
+        alert('Eintrag konnte nicht gespeichert werden. Bitte erneut tippen.');
+      }
     },
     []
   );
 
   const removeEntry = useCallback(async (id: string) => {
-    const { error } = await supabase.from('funnel_entries').delete().eq('id', id);
-    if (error) console.error('Error removing entry:', error);
+    try {
+      await del('/entries/' + id);
+    } catch (error) {
+      console.error('Error removing entry:', error);
+      alert((error as Error).message);
+    }
   }, []);
 
   const decrementOrRemove = useCallback(
@@ -85,7 +101,7 @@ export function useEntries() {
       mitarbeiter: string;
       werttyp: Werttyp;
     }) => {
-      // Find latest matching entry for today
+      // Neuesten passenden Eintrag von heute entfernen
       const todayStr = today();
       const match = entries.find(
         (e) =>

@@ -1,6 +1,6 @@
 /** Returns today as YYYY-MM-DD */
 export function today(): string {
-  return new Date().toISOString().slice(0, 10);
+  return fmt(new Date());
 }
 
 /** Returns current time as HH:MM:SS */
@@ -31,7 +31,8 @@ export function monthRange(): [string, string] {
 /** Previous week range */
 export function prevWeekRange(): [string, string] {
   const [mon] = weekRange();
-  const monday = new Date(mon);
+  const [y, m, d] = mon.split('-').map(Number);
+  const monday = new Date(y, m - 1, d);
   monday.setDate(monday.getDate() - 7);
   const sunday = new Date(monday);
   sunday.setDate(monday.getDate() + 6);
@@ -53,14 +54,17 @@ export function prevDay(): string {
   return fmt(d);
 }
 
+// Lokales Datum (nicht UTC), sonst verrutschen Tages- und Monatsgrenzen in Deutschland um einen Tag.
 function fmt(d: Date): string {
-  return d.toISOString().slice(0, 10);
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${m}-${day}`;
 }
 
 /** Returns weekday index 0=Mon..6=Sun for a YYYY-MM-DD string */
 export function weekdayIndex(dateStr: string): number {
-  const d = new Date(dateStr);
-  const day = d.getDay(); // 0=Sun
+  const [y, m, dd] = dateStr.split('-').map(Number);
+  const day = new Date(y, m - 1, dd).getDay(); // 0=Sun
   return day === 0 ? 6 : day - 1;
 }
 
@@ -70,6 +74,5 @@ export const WEEKDAY_LABELS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 export function getMonthRange(year: number, month: number): [string, string] {
   const first = new Date(year, month, 1);
   const last = new Date(year, month + 1, 0);
-  const f = (d: Date) => d.toISOString().slice(0, 10);
-  return [f(first), f(last)];
+  return [fmt(first), fmt(last)];
 }

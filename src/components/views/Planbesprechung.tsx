@@ -1,12 +1,11 @@
 import { useState, useMemo, useRef } from 'react';
-import { FunnelEntry, Standort, User } from '../../types';
+import { FunnelEntry, Standort } from '../../types';
 import { today, weekRange, monthRange } from '../../lib/dateUtils';
 import { filterByRange, planbesprechungenSum } from '../../lib/kpi';
 import { SavedInfo } from '../../App';
 
 interface Props {
   entries: FunnelEntry[];
-  users: User[];
   standort: Standort;
   benutzer: string;
   standortQuelle: string;

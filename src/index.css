@@ -707,7 +707,7 @@ body {
   background: var(--surface);
   border-radius: var(--radius);
   width: 100%;
-  max-width: 440px;
+  max-width: 580px;
   max-height: 80dvh;
   overflow-y: auto;
 }
@@ -1020,4 +1020,76 @@ body {
   .meta-bar {
     gap: 10px;
   }
+}
+
+/* ── Anmeldung ── */
+.login-known {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  margin-bottom: 16px;
+}
+
+.login-name {
+  padding: 10px 16px;
+  border: 2px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.login-name.active {
+  border-color: var(--blue);
+  background: var(--bg);
+}
+
+.login-name-input {
+  font-size: 18px;
+  letter-spacing: normal;
+  margin-bottom: 12px;
+}
+
+.pin-button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* ── Benutzerverwaltung ── */
+.user-row.inaktiv .user-name {
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+
+.user-role {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-left: 6px;
+}
+
+.user-row select,
+.user-add select {
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: 12px;
+  background: var(--surface);
+}
+
+.user-add {
+  flex-wrap: wrap;
+}
+
+.user-hint {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin: 8px 0 0;
+}
+
+.user-error {
+  color: #dc2626;
+  font-size: 13px;
+  margin: 8px 0 0;
 }

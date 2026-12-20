@@ -4,9 +4,11 @@ interface NavProps {
   current: View;
   onChange: (view: View) => void;
   realtimeConnected: boolean;
+  benutzer: string;
+  onLogout: () => void;
 }
 
-export default function Nav({ current, onChange, realtimeConnected }: NavProps) {
+export default function Nav({ current, onChange, realtimeConnected, benutzer, onLogout }: NavProps) {
   return (
     <nav className="nav">
       <div className="nav-brand">KFO Funnel</div>
@@ -30,6 +32,9 @@ export default function Nav({ current, onChange, realtimeConnected }: NavProps) 
           Dashboard
         </button>
       </div>
+      <button className="nav-link nav-user" onClick={onLogout} title="Abmelden">
+        {benutzer} · Abmelden
+      </button>
       <div className={realtimeConnected ? 'live-indicator connected' : 'live-indicator'}>
         <span className="live-dot" />
         {realtimeConnected ? 'Live' : 'Offline'}

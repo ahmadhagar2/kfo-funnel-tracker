@@ -1,0 +1,10 @@
+node_modules
+dist
+.env
+.env.*
+!.env.example
+.git
+.claude
+.DS_Store
+*.json.bak
+supabase-backup-*.json

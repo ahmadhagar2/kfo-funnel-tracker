@@ -1,12 +1,13 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import Nav from './components/Nav';
-import PinGate from './components/PinGate';
+import LoginScreen from './components/LoginScreen';
 import UserModal from './components/UserModal';
 import Empfang from './components/views/Empfang';
 import Planbesprechung from './components/views/Planbesprechung';
 import Dashboard from './components/views/Dashboard';
 import { useEntries } from './hooks/useEntries';
 import { useUsers } from './hooks/useUsers';
+import { useAuth } from './hooks/useAuth';
 import { Standort, STANDORT_FARBEN, Bereich, Werttyp } from './types';
 import { today } from './lib/dateUtils';
 
@@ -36,25 +37,23 @@ function readInitialStandort(): { standort: Standort | null; quelle: string | nu
 }
 
 export default function App() {
-  const [authed, setAuthed] = useState(() => sessionStorage.getItem('kfo_auth') === '1');
+  const { me, checking, login, logout } = useAuth();
+  const istLeitung = me?.rolle === 'leitung';
   const [view, setView] = useState<View>('empfang');
   const [showUserModal, setShowUserModal] = useState(false);
 
   const [standort, setStandort] = useState<Standort | null>(() => readInitialStandort().standort);
   const [standortQuelle, setStandortQuelle] = useState<string | null>(() => readInitialStandort().quelle);
-  const [benutzer, setBenutzer] = useState<string | null>(() => localStorage.getItem('kfo_benutzer'));
-  const [benutzerQuelle, setBenutzerQuelle] = useState<string | null>(() =>
-    localStorage.getItem('kfo_benutzer') ? 'device_default' : null
-  );
-  // Merkt sich, ob die nächste Benutzerauswahl aus einem "Benutzer wechseln" stammt.
-  const benutzerWechselPending = useRef(false);
+  // Benutzer = angemeldete Person (Server setzt den Namen auch selbst in jeden Eintrag).
+  const benutzer = me?.name ?? null;
+  const benutzerQuelle = 'login';
 
   const [toast, setToast] = useState<{ text: string; descriptor: SavedInfo } | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const { entries, loading, realtimeConnected, addEntry, removeEntry, decrementOrRemove } =
-    useEntries();
-  const { users, addUser, renameUser, deleteUser } = useUsers();
+    useEntries(!!me);
+  const { users, addUser, updateUser } = useUsers(istLeitung);
 
   // Immer-aktuelle Eintragsliste für Undo (vermeidet veraltete Closures).
   const entriesRef = useRef(entries);
@@ -64,16 +63,6 @@ export default function App() {
   useEffect(() => {
     if (standort) localStorage.setItem('kfo_standort', standort);
   }, [standort]);
-  useEffect(() => {
-    if (benutzer) localStorage.setItem('kfo_benutzer', benutzer);
-  }, [benutzer]);
-
-  // Gespeicherten Benutzer verwerfen, wenn er nicht mehr existiert.
-  useEffect(() => {
-    if (benutzer && users.length > 0 && !users.some((u) => u.name === benutzer)) {
-      setBenutzer(null);
-    }
-  }, [users, benutzer]);
 
   const showToast = useCallback((info: SavedInfo) => {
     if (toastTimer.current) clearTimeout(toastTimer.current);
@@ -113,16 +102,10 @@ export default function App() {
     }
   };
 
-  // Auswahl-Screen: erste Wahl ist 'manual_selected', nach "Benutzer wechseln" 'changed_in_session'.
-  const waehleBenutzer = (name: string) => {
-    setBenutzer(name);
-    setBenutzerQuelle(benutzerWechselPending.current ? 'changed_in_session' : 'manual_selected');
-    benutzerWechselPending.current = false;
-  };
-
+  // Benutzer wechseln = abmelden; die nächste Person meldet sich mit eigener PIN an.
   const wechselBenutzer = () => {
-    benutzerWechselPending.current = true;
-    setBenutzer(null);
+    setView('empfang');
+    logout();
   };
 
   const waehleStandort = (ziel: Standort) => {
@@ -130,8 +113,16 @@ export default function App() {
     setStandortQuelle('manual_selected');
   };
 
-  if (!authed) {
-    return <PinGate onSuccess={() => setAuthed(true)} />;
+  if (checking) {
+    return (
+      <div className="loading">
+        <p>Wird geladen...</p>
+      </div>
+    );
+  }
+
+  if (!me) {
+    return <LoginScreen onLogin={login} />;
   }
 
   if (loading) {
@@ -169,23 +160,6 @@ export default function App() {
         </div>
       </div>
     );
-  } else if (needsContext && !benutzer) {
-    body = (
-      <div className="selection-screen">
-        <h2 className="selection-title">Wer erfasst gerade?</h2>
-        {users.length === 0 && <p className="selection-empty">Noch keine Benutzer angelegt.</p>}
-        <div className="benutzer-pick">
-          {users.map((u) => (
-            <button key={u.id} className="benutzer-btn" onClick={() => waehleBenutzer(u.name)}>
-              {u.name}
-            </button>
-          ))}
-        </div>
-        <button className="icon-button" onClick={() => setShowUserModal(true)}>
-          Benutzer verwalten
-        </button>
-      </div>
-    );
   } else {
     body = (
       <>
@@ -207,29 +181,25 @@ export default function App() {
         {view === 'empfang' && standort && benutzer && (
           <Empfang
             entries={entries}
-            users={users}
             standort={standort}
             benutzer={benutzer}
             standortQuelle={standortQuelle ?? 'unbekannt'}
-            benutzerQuelle={benutzerQuelle ?? 'unbekannt'}
+            benutzerQuelle={benutzerQuelle}
+            istLeitung={istLeitung}
             addEntry={addEntry}
             removeEntry={removeEntry}
             decrementOrRemove={decrementOrRemove}
             onSaved={showToast}
             onOpenUserModal={() => setShowUserModal(true)}
-            addUser={addUser}
-            renameUser={renameUser}
-            deleteUser={deleteUser}
           />
         )}
         {view === 'planbesprechung' && standort && benutzer && (
           <Planbesprechung
             entries={entries}
-            users={users}
             standort={standort}
             benutzer={benutzer}
             standortQuelle={standortQuelle ?? 'unbekannt'}
-            benutzerQuelle={benutzerQuelle ?? 'unbekannt'}
+            benutzerQuelle={benutzerQuelle}
             addEntry={addEntry}
             removeEntry={removeEntry}
             onSaved={showToast}
@@ -242,14 +212,14 @@ export default function App() {
 
   return (
     <div className="app">
-      <Nav current={view} onChange={setView} realtimeConnected={realtimeConnected} />
+      <Nav current={view} onChange={setView} realtimeConnected={realtimeConnected} benutzer={me.name} onLogout={wechselBenutzer} />
       <main className="main">{body}</main>
-      {showUserModal && (
+      {showUserModal && istLeitung && (
         <UserModal
           users={users}
+          meId={me.id}
           addUser={addUser}
-          renameUser={renameUser}
-          deleteUser={deleteUser}
+          updateUser={updateUser}
           onClose={() => setShowUserModal(false)}
         />
       )}
