@@ -384,9 +384,10 @@ async function bootstrap() {
   await pool.query(sql);
   // Erste Leitung anlegen, falls noch keine existiert.
   // Fallliste: Starttag merken (Unterschrift-Tipps ab hier erscheinen unter "Klären").
+  // Standard: Start der neuen Tracker-Adresse. Davor nachmigrierte Unterschrift-Tipps landen so nicht unter "Klären".
   await pool.query(
     `insert into system_status (schluessel, wert) values ('fallliste_start', $1) on conflict (schluessel) do nothing`,
-    [process.env.FALLLISTE_START || berlinNow().datum]
+    [process.env.FALLLISTE_START || '2027-01-01']
   );
   const { rows } = await pool.query(`select count(*)::int as n from users where rolle = 'leitung' and aktiv and pin_hash is not null`);
   if (rows[0].n === 0) {
