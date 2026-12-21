@@ -67,24 +67,19 @@ create table if not exists faelle (
   arzt             text not null,
   patientennummer  text check (patientennummer ~ '^[0-9]{8}$'),
   kostentraeger    text check (kostentraeger in ('privat', 'gkv')),
-  behandlungsart   text check (behandlungsart in ('aligner', 'festsitzend', 'herausnehmbar')),
   status           text not null default 'unzugeordnet' check (status in (
-    'unzugeordnet', 'offen', 'unterschrieben', 'start_gebucht', 'begonnen',
-    'abgelehnt', 'ruhend', 'gesperrt', 'verworfen'
+    'unzugeordnet', 'offen', 'unterschrieben', 'start_gebucht', 'abgelehnt', 'ruhend', 'verworfen'
   )),
   grund            text,
   ablehnungsgrund  text check (ablehnungsgrund in (
-    'kosten', 'zeitpunkt', 'andere_praxis', 'keine_behandlung', 'versicherung_lehnt_ab', 'sonstiges'
+    'kosten', 'andere_praxis', 'keine_behandlung', 'kein_kontakt', 'sonstiges'
   )),
   wiedervorlage    date,
   versuche_in_folge integer not null default 0,
   version          integer not null default 1,
   unterschrieben_am date,
   angenommen_am    date,
-  starttermin      date,
-  arzt_rueckruf    boolean not null default false,
   erfassungsluecke boolean not null default false,
-  altfall          boolean not null default false,
   klaeren          text,
   notiz            text check (length(notiz) <= 140),
   erstellt_am      timestamptz not null default now(),
@@ -95,7 +90,7 @@ create unique index if not exists faelle_ein_offener_je_patient
 create index if not exists faelle_arbeitsliste on faelle (standort, status, wiedervorlage);
 create index if not exists faelle_pb_entry on faelle (pb_entry_id);
 
--- Beginn der 90-Tage-Frist bei Altfällen und reaktivierten Fällen (sonst gilt das PB-Datum).
+-- Beginn der 90-Tage-Frist bei spät zugeordneten oder reaktivierten Fällen (sonst gilt das PB-Datum).
 alter table faelle add column if not exists offen_seit date;
 
 -- Jeder Knopfdruck an einem Fall, mit Vorher/Nachher (Nachvollziehbarkeit).

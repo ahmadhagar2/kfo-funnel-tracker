@@ -31,7 +31,7 @@ export function useFaelleHeute(standort: Standort | null, enabled: boolean) {
   }, [enabled, standort, laden]);
 
   const anzahl = daten
-    ? daten.zuordnen.length + daten.anrufen.length + daten.start.length +
+    ? daten.zuordnen.length + daten.anrufen.length +
       daten.klaeren.faelle.length + daten.klaeren.unterschriften.length
     : 0;
   return { daten, fehler, laden, anzahl };

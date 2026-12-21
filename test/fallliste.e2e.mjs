@@ -51,7 +51,7 @@ await t('Arzt-Tipp löschen entfernt unberührten Platzhalter', async () => {
 let privatFall, nummer = nr();
 await t('Zuordnen Privat: offen, Wiedervorlage 7 Werktage', async () => {
   const f = (await heute()).zuordnen.find((x) => !x.altfall);
-  const r = ok(await empfang.post(`/faelle/${f.id}/aktion`, { knopf: 'zuordnen', patientennummer: nummer, art: 'privat', behandlungsart: 'aligner' }));
+  const r = ok(await empfang.post(`/faelle/${f.id}/aktion`, { knopf: 'zuordnen', patientennummer: nummer, art: 'privat' }));
   assert.equal(r.status, 'offen'); assert.equal(r.kostentraeger, 'privat'); assert.equal(r.patientennummer, nummer.padStart(8, '0'));
   assert.ok(r.wiedervorlage > f.pb_datum);
   privatFall = r;
@@ -81,11 +81,12 @@ await t('Falscher Knopf zum Status wird abgelehnt', async () => {
   ok(await empfang.post(`/faelle/${privatFall.id}/aktion`, { knopf: 'quatsch' }), 400);
 });
 
-await t('Anruf-Knöpfe: Erreicht/überlegt, Nicht erreicht x3 -> ruhend, Reaktivieren', async () => {
-  let r = ok(await empfang.post(`/faelle/${privatFall.id}/aktion`, { knopf: 'erreicht', grund: 'ueberlegt' }));
-  assert.equal(r.grund, 'ueberlegt');
-  r = ok(await empfang.post(`/faelle/${privatFall.id}/aktion`, { knopf: 'erreicht', grund: 'spaeter', monat: '2027-09' }));
-  assert.ok(r.wiedervorlage < '2027-09-01' && r.wiedervorlage > '2027-07-31', r.wiedervorlage);
+await t('Erreicht mit Wiedervorlage, Nicht erreicht x3 -> ruhend, Wieder aufnehmen', async () => {
+  ok(await empfang.post(`/faelle/${privatFall.id}/aktion`, { knopf: 'erreicht' }), 400);
+  let r = ok(await empfang.post(`/faelle/${privatFall.id}/aktion`, { knopf: 'erreicht', wochen: 2 }));
+  assert.equal(r.grund, 'erreicht');
+  r = ok(await empfang.post(`/faelle/${privatFall.id}/aktion`, { knopf: 'erreicht', datum: '2027-09-14' }));
+  assert.equal(r.wiedervorlage, '2027-09-14');
   for (let i = 1; i <= 2; i++) {
     r = ok(await empfang.post(`/faelle/${privatFall.id}/aktion`, { knopf: 'nicht_erreicht' }));
     assert.equal(r.versuche_in_folge, i); assert.equal(r.status, 'offen');
@@ -97,24 +98,11 @@ await t('Anruf-Knöpfe: Erreicht/überlegt, Nicht erreicht x3 -> ruhend, Reaktiv
   assert.ok((await heute()).anrufen.some((x) => x.id === privatFall.id), 'reaktivierter Fall steht heute in Anrufen');
 });
 
-await t('Rückruf, Versicherung, Notiz (max. 140 Zeichen)', async () => {
-  ok(await empfang.post(`/faelle/${privatFall.id}/aktion`, { knopf: 'rueckruf', datum: '2020-01-01' }), 400);
-  let r = ok(await empfang.post(`/faelle/${privatFall.id}/aktion`, { knopf: 'rueckruf' }));
-  assert.equal(r.grund, 'rueckruf');
-  r = ok(await empfang.post(`/faelle/${privatFall.id}/aktion`, { knopf: 'versicherung' }));
+await t('Notiz (max. 140 Zeichen), entfernte Knöpfe abgelehnt', async () => {
   ok(await empfang.post(`/faelle/${privatFall.id}/aktion`, { knopf: 'notiz', text: 'x'.repeat(141) }), 400);
-  r = ok(await empfang.post(`/faelle/${privatFall.id}/aktion`, { knopf: 'notiz', text: 'Mutter ruft nach Urlaub zurück' }));
-  assert.equal(r.notiz, 'Mutter ruft nach Urlaub zurück');
-});
-
-await t('Rückrufbitte an Arzt erscheint beim Arzt und lässt sich erledigen', async () => {
-  ok(await empfang.post(`/faelle/${privatFall.id}/aktion`, { knopf: 'arzt_anrufen' }));
-  let liste = ok(await arzt.get('/faelle/arzt'));
-  assert.ok(liste.some((x) => x.id === privatFall.id));
-  assert.equal(ok(await empfang.get('/faelle/arzt')).length, 0, 'andere Person sieht keine Rückrufbitten');
-  ok(await arzt.post(`/faelle/${privatFall.id}/aktion`, { knopf: 'arzt_erledigt' }));
-  liste = ok(await arzt.get('/faelle/arzt'));
-  assert.ok(!liste.some((x) => x.id === privatFall.id));
+  const r = ok(await empfang.post(`/faelle/${privatFall.id}/aktion`, { knopf: 'notiz', text: 'klärt Finanzierung' }));
+  assert.equal(r.notiz, 'klärt Finanzierung');
+  for (const k of ['versicherung', 'arzt_anrufen', 'unterlagen_da', 'rueckruf']) ok(await empfang.post(`/faelle/${privatFall.id}/aktion`, { knopf: k }), 400);
 });
 
 await t('Unterschrift-Tipp: Fallauswahl -> unterschrieben', async () => {
@@ -129,9 +117,9 @@ await t('Unterschrift-Tipp: Fallauswahl -> unterschrieben', async () => {
   privatFall = r;
 });
 
-await t('Start vereinbaren -> start_gebucht', async () => {
-  const r = ok(await empfang.post(`/faelle/${privatFall.id}/aktion`, { knopf: 'termin', datum: '2027-02-10' }));
-  assert.equal(r.status, 'start_gebucht'); assert.equal(r.starttermin, '2027-02-10');
+await t('Unterschrift schließt den Fall ab (nicht mehr in Anrufen)', async () => {
+  assert.ok(!(await heute()).anrufen.some((x) => x.id === privatFall.id));
+  ok(await empfang.post(`/faelle/${privatFall.id}/aktion`, { knopf: 'nicht_erreicht' }), 409);
 });
 
 await t('Unterschrift ohne Fall: Erfassungslücke und "kein HKP"', async () => {
@@ -152,23 +140,25 @@ await t('Zugeordneten Arzt-Tipp löschen -> Fall unter Klären', async () => {
   ok(await empfang.post(`/faelle/${f.id}/aktion`, { knopf: 'verwerfen' }));
 });
 
-await t('Kein Interesse mit Grund; Sofort unterschrieben; Kein Fall; Kontakt nicht gewünscht', async () => {
+await t('Termin vereinbart; Kein Interesse mit Grund; Sofort unterschrieben; Kein Fall', async () => {
   const neu = async () => {
     const { id } = ok(await arzt.post('/entries', { standort: S, bereich: 'Planbesprechungszimmer', werttyp: 'planbesprechung' }), 201);
     return (await heute()).zuordnen.find((x) => x.pb_entry_id === id);
   };
   let f = await neu();
   ok(await empfang.post(`/faelle/${f.id}/aktion`, { knopf: 'zuordnen', patientennummer: nr(), art: 'privat' }));
+  const tv = ok(await empfang.post(`/faelle/${f.id}/aktion`, { knopf: 'termin' }));
+  assert.equal(tv.status, 'start_gebucht'); assert.ok(tv.angenommen_am);
+  assert.ok(ok(await empfang.get('/faelle/offen?standort=' + S)).some((x) => x.id === f.id), 'Termin-Fall bleibt für Unterschrift wählbar');
+  f = await neu();
+  ok(await empfang.post(`/faelle/${f.id}/aktion`, { knopf: 'zuordnen', patientennummer: nr(), art: 'privat' }));
   ok(await empfang.post(`/faelle/${f.id}/aktion`, { knopf: 'kein_interesse' }), 400);
-  assert.equal(ok(await empfang.post(`/faelle/${f.id}/aktion`, { knopf: 'kein_interesse', grund: 'kosten' })).status, 'abgelehnt');
+  assert.equal(ok(await empfang.post(`/faelle/${f.id}/aktion`, { knopf: 'kein_interesse', grund: 'kein_kontakt' })).status, 'abgelehnt');
   f = await neu();
   const s = ok(await empfang.post(`/faelle/${f.id}/aktion`, { knopf: 'zuordnen', patientennummer: nr(), art: 'sofort', kostentraeger: 'privat' }));
   assert.equal(s.status, 'unterschrieben');
   f = await neu();
   assert.equal(ok(await empfang.post(`/faelle/${f.id}/aktion`, { knopf: 'kein_fall' })).status, 'verworfen');
-  f = await neu();
-  ok(await empfang.post(`/faelle/${f.id}/aktion`, { knopf: 'zuordnen', patientennummer: nr(), art: 'gkv' }));
-  assert.equal(ok(await empfang.post(`/faelle/${f.id}/aktion`, { knopf: 'kontakt_nicht_gewuenscht' })).status, 'gesperrt');
 });
 
 await t('Verlauf protokolliert Knöpfe mit Person', async () => {

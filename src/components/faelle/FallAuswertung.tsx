@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Auswertung, fallApi, ABLEHNUNG, FAELLE_EVENT, Kohorte } from '../../lib/faelle';
 
 // Echte Annahmequote: Anteil der Planbesprechungen eines Monats, die innerhalb von
-// 30/60/90/180 Tagen angenommen wurden (Unterschrift oder gebuchter Behandlungsbeginn).
+// 30 und 90 Tagen angenommen wurden (Unterschrift oder gebuchter Behandlungsbeginn).
 // "–" heißt: Frist für die jüngsten Fälle dieses Monats ist noch nicht abgelaufen.
 
 const MONATE = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
@@ -15,7 +15,7 @@ function summe(rows: Kohorte[]) {
   };
   return {
     n: rows.reduce((s, r) => s + r.n, 0),
-    nach30: add('nach30'), nach60: add('nach60'), nach90: add('nach90'), nach180: add('nach180'),
+    nach30: add('nach30'), nach90: add('nach90'),
     bisher: rows.reduce((s, r) => s + r.bisher, 0),
     abgelehnt: rows.reduce((s, r) => s + r.abgelehnt, 0),
     offen: rows.reduce((s, r) => s + r.offen, 0),
@@ -63,7 +63,7 @@ export default function FallAuswertung({ standort }: { standort: string }) {
       ) : (
         <table className="kohorten">
           <thead>
-            <tr><th>PB im</th><th>Fälle</th><th>30 T</th><th>60 T</th><th>90 T</th><th>180 T</th><th>Angenommen</th><th>Abgelehnt</th><th>Offen/ruhend</th></tr>
+            <tr><th>PB im</th><th>Fälle</th><th>nach 30 Tagen</th><th>nach 90 Tagen</th><th>Angenommen</th><th>Abgelehnt</th><th>Offen/ruhend</th></tr>
           </thead>
           <tbody>
             {zeilen.map((z) => {
@@ -73,9 +73,7 @@ export default function FallAuswertung({ standort }: { standort: string }) {
                   <td>{MONATE[Number(m) - 1]} {y}</td>
                   <td>{z.n}</td>
                   <td>{quote(z.nach30, z.n)}</td>
-                  <td>{quote(z.nach60, z.n)}</td>
                   <td>{quote(z.nach90, z.n)}</td>
-                  <td>{quote(z.nach180, z.n)}</td>
                   <td>{z.bisher}</td>
                   <td>{z.abgelehnt}</td>
                   <td>{z.offen}</td>

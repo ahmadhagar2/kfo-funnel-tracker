@@ -36,9 +36,9 @@ export default function Heute({ standort, daten, fehler }: Props) {
   if (fehler) return <div className="heute"><p className="empty-log">Fallliste nicht erreichbar: {fehler}</p></div>;
   if (!daten) return <div className="heute"><p className="empty-log">Lädt …</p></div>;
 
-  const { zuordnen, anrufen, start, klaeren } = daten;
+  const { zuordnen, anrufen, klaeren } = daten;
   const klaerenAnzahl = klaeren.faelle.length + klaeren.unterschriften.length;
-  const allesErledigt = zuordnen.length + anrufen.length + start.length + klaerenAnzahl === 0;
+  const allesErledigt = zuordnen.length + anrufen.length + klaerenAnzahl === 0;
 
   return (
     <div className="heute">
@@ -67,9 +67,8 @@ export default function Heute({ standort, daten, fehler }: Props) {
       {zuordnen.length > 0 && (
         <section className="heute-block">
           <h3>Zuordnen <span className="anzahl">{zuordnen.length}</span></h3>
-          <p className="hinweis">Planbesprechungen der Ärzte. Pat.-Nr. aus der iVoris-Tagesliste abtippen.</p>
+          <p className="hinweis">Planbesprechungen, bei denen der Arzt keine Nummer eingetragen hat. Pat.-Nr. aus der iVoris-Tagesliste abtippen.</p>
           {zuordnen.map((f) => <ZuordnenKarte key={f.id} fall={f} onFertig={fertig} />)}
-          {daten.altfaelle_rest > 0 && <p className="hinweis">Weitere {daten.altfaelle_rest} Altfälle folgen an den nächsten Tagen.</p>}
         </section>
       )}
 
@@ -77,14 +76,6 @@ export default function Heute({ standort, daten, fehler }: Props) {
         <section className="heute-block">
           <h3>Anrufen <span className="anzahl">{anrufen.length}</span></h3>
           {anrufen.map((f) => <FallKarte key={f.id} fall={f} modus="anrufen" onFertig={fertig} />)}
-        </section>
-      )}
-
-      {start.length > 0 && (
-        <section className="heute-block">
-          <h3>Start vereinbaren <span className="anzahl">{start.length}</span></h3>
-          <p className="hinweis">Unterschrieben, aber noch kein Termin für den Behandlungsbeginn.</p>
-          {start.map((f) => <FallKarte key={f.id} fall={f} modus="start" onFertig={fertig} />)}
         </section>
       )}
 

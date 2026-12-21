@@ -10,10 +10,9 @@
 import { plusWerktage, naechsterWerktag, plusTage } from './werktage.mjs';
 
 export const OFFENE_STATUS = ['offen', 'unterschrieben', 'start_gebucht'];
-const ENDSTATUS = ['begonnen', 'abgelehnt', 'ruhend', 'gesperrt', 'verworfen'];
-const ABLEHNUNGSGRUENDE = ['kosten', 'zeitpunkt', 'andere_praxis', 'keine_behandlung', 'versicherung_lehnt_ab', 'sonstiges'];
-const BEHANDLUNGSARTEN = ['aligner', 'festsitzend', 'herausnehmbar'];
-const ALTFAELLE_PRO_TAG = 5;
+// Abgeschlossen: angenommen (unterschrieben / Termin vereinbart), abgelehnt, ruhend, verworfen.
+const ENDSTATUS = ['unterschrieben', 'start_gebucht', 'abgelehnt', 'ruhend', 'verworfen'];
+const ABLEHNUNGSGRUENDE = ['kosten', 'andere_praxis', 'keine_behandlung', 'kein_kontakt', 'sonstiges'];
 const NICHT_ERREICHT_MAX = 3;
 const RUHEND_NACH_TAGEN = 90;
 const LOESCHEN_NACH_MONATEN = 24;
@@ -22,15 +21,7 @@ const LOESCHEN_NACH_MONATEN = 24;
 const WV = {
   privat: 7,
   gkv: 21,
-  ueberlegt: 10,
-  finanzierung: 5,
-  zweitmeinung: 15,
-  spaeter_vorlauf: 15,
   nicht_erreicht: 2,
-  rueckruf: 2,
-  versicherung: 15,
-  arzt_anrufen: 2,
-  start_nach_unterschrift: 3,
 };
 
 export class Antwort extends Error {
@@ -130,21 +121,15 @@ export async function vorEintragLoeschen(client, entry, userId) {
 }
 
 // ---------- Knöpfe ----------
+// Bewusst wenige: Empfang hat am Fall nur Erreicht, Nicht erreicht, Termin vereinbart, Kein Interesse, Notiz.
 
 const ERLAUBT = {
   zuordnen: ['unzugeordnet'],
   kein_fall: ['unzugeordnet'],
-  altfall_erledigt: ['unzugeordnet'],
   erreicht: ['offen'],
-  nicht_erreicht: ['offen', 'unterschrieben'],
-  rueckruf: ['offen', 'unterschrieben'],
-  versicherung: ['offen'],
-  termin: ['offen', 'unterschrieben', 'start_gebucht', 'ruhend'],
-  kein_interesse: ['offen', 'unterschrieben', 'ruhend'],
-  unterlagen_da: ['offen', 'ruhend'],
-  arzt_anrufen: ['offen', 'ruhend'],
-  arzt_erledigt: null, // jeder Status, sofern Rückrufbitte gesetzt
-  kontakt_nicht_gewuenscht: ['offen', 'unterschrieben', 'start_gebucht', 'ruhend'],
+  nicht_erreicht: ['offen'],
+  termin: ['offen', 'ruhend'],
+  kein_interesse: ['offen', 'ruhend', 'start_gebucht'],
   notiz: null,
   reaktivieren: ['ruhend', 'abgelehnt'],
   klaeren_erledigt: null,
@@ -156,7 +141,6 @@ async function knopfAnwenden(client, fall, knopf, p, heute, userId) {
   const erlaubt = ERLAUBT[knopf];
   if (erlaubt && !erlaubt.includes(fall.status)) throw new Antwort(409, 'Aktion passt nicht zum aktuellen Stand des Falls. Bitte Ansicht neu laden.');
   const opt = { knopf, userId };
-  const morgenWT = naechsterWerktag(plusTage(heute, 1));
 
   switch (knopf) {
     case 'zuordnen': {
@@ -164,7 +148,6 @@ async function knopfAnwenden(client, fall, knopf, p, heute, userId) {
       if (!nr) throw new Antwort(400, 'Patientennummer: bis zu 8 Ziffern');
       const art = p.art; // 'privat' | 'gkv' | 'sofort'
       if (!['privat', 'gkv', 'sofort'].includes(art)) throw new Antwort(400, 'Kostenträger fehlt');
-      const behandlungsart = BEHANDLUNGSARTEN.includes(p.behandlungsart) ? p.behandlungsart : null;
       // Gleiche Nummer mit offenem Fall: alter Fall wird abgelöst, neuer Fall bekommt die nächste Version.
       const alt = await client.query(
         `select * from faelle where patientennummer = $1 and status = any($2) and id <> $3 for update`,
@@ -174,12 +157,11 @@ async function knopfAnwenden(client, fall, knopf, p, heute, userId) {
         await aendern(client, a, { status: 'verworfen', grund: 'neue_version', wiedervorlage: null }, { knopf: 'neue_version', userId, art: 'system' });
       }
       const v = await client.query('select coalesce(max(version), 0) + 1 as v from faelle where patientennummer = $1', [nr]);
-      const basis = { patientennummer: nr, behandlungsart, version: v.rows[0].v, klaeren: null };
+      const basis = { patientennummer: nr, version: v.rows[0].v, klaeren: null };
       if (art === 'sofort') {
         const kt = ['privat', 'gkv'].includes(p.kostentraeger) ? p.kostentraeger : null;
         return aendern(client, fall, {
-          ...basis, kostentraeger: kt, status: 'unterschrieben', unterschrieben_am: heute, angenommen_am: heute,
-          wiedervorlage: plusWerktage(heute, WV.start_nach_unterschrift),
+          ...basis, kostentraeger: kt, status: 'unterschrieben', unterschrieben_am: heute, angenommen_am: heute, wiedervorlage: null,
         }, opt);
       }
       const wv = naechsterWerktag(spaetestens(heute, plusWerktage(fall.pb_datum, WV[art])));
@@ -187,60 +169,30 @@ async function knopfAnwenden(client, fall, knopf, p, heute, userId) {
     }
     case 'kein_fall':
       return aendern(client, fall, { status: 'verworfen', grund: 'kein_fall' }, opt);
-    case 'altfall_erledigt':
-      if (!fall.altfall) throw new Antwort(409, 'Kein Altfall');
-      return aendern(client, fall, { status: 'verworfen', grund: 'altfall_erledigt' }, opt);
     case 'erreicht': {
-      const g = p.grund;
+      // Einzige Frage: Wann wieder anrufen? 1 Woche, 2 Wochen oder Datum.
       let wv;
-      if (g === 'spaeter') {
-        if (!istMonat(p.monat)) throw new Antwort(400, 'Monat fehlt');
-        wv = spaetestens(morgenWT, plusWerktage(`${p.monat}-01`, -WV.spaeter_vorlauf));
-      } else if (['ueberlegt', 'finanzierung', 'zweitmeinung'].includes(g)) {
-        wv = plusWerktage(heute, WV[g]);
-      } else {
-        throw new Antwort(400, 'Ergebnis des Gesprächs fehlt');
-      }
-      return aendern(client, fall, { grund: g, wiedervorlage: wv, versuche_in_folge: 0 }, opt);
+      if (p.wochen === 1 || p.wochen === 2) wv = plusWerktage(heute, 5 * p.wochen);
+      else if (istDatum(p.datum) && p.datum > heute) wv = naechsterWerktag(p.datum);
+      else throw new Antwort(400, 'Wann wieder anrufen?');
+      return aendern(client, fall, { grund: 'erreicht', wiedervorlage: wv, versuche_in_folge: 0 }, opt);
     }
     case 'nicht_erreicht': {
       const n = fall.versuche_in_folge + 1;
-      if (fall.status === 'offen' && n >= NICHT_ERREICHT_MAX) {
+      if (n >= NICHT_ERREICHT_MAX) {
         return aendern(client, fall, { versuche_in_folge: n, status: 'ruhend', grund: 'nicht_erreicht', wiedervorlage: null }, opt);
       }
       return aendern(client, fall, { versuche_in_folge: n, wiedervorlage: plusWerktage(heute, WV.nicht_erreicht) }, opt);
     }
-    case 'rueckruf': {
-      const d = p.datum ? p.datum : plusWerktage(heute, WV.rueckruf);
-      if (!istDatum(d) || d < heute) throw new Antwort(400, 'Rückrufdatum ungültig');
-      return aendern(client, fall, { grund: 'rueckruf', wiedervorlage: d, versuche_in_folge: 0 }, opt);
-    }
-    case 'versicherung':
-      return aendern(client, fall, { grund: 'versicherung', wiedervorlage: plusWerktage(heute, WV.versicherung), versuche_in_folge: 0 }, opt);
-    case 'termin': {
-      if (!istDatum(p.datum)) throw new Antwort(400, 'Datum des Behandlungsbeginns fehlt');
+    case 'termin':
+      // Zusage am Telefon, Behandlungsbeginn in iVoris gebucht: zählt als angenommen.
       return aendern(client, fall, {
-        status: 'start_gebucht', starttermin: p.datum, angenommen_am: fall.angenommen_am || heute,
-        wiedervorlage: null, versuche_in_folge: 0, arzt_rueckruf: false,
+        status: 'start_gebucht', angenommen_am: fall.angenommen_am || heute, wiedervorlage: null, versuche_in_folge: 0,
       }, opt);
-    }
     case 'kein_interesse': {
       if (!ABLEHNUNGSGRUENDE.includes(p.grund)) throw new Antwort(400, 'Grund fehlt');
-      return aendern(client, fall, { status: 'abgelehnt', ablehnungsgrund: p.grund, wiedervorlage: null, arzt_rueckruf: false }, opt);
+      return aendern(client, fall, { status: 'abgelehnt', ablehnungsgrund: p.grund, wiedervorlage: null }, opt);
     }
-    case 'unterlagen_da':
-      return aendern(client, fall, {
-        status: 'unterschrieben', grund: 'unterlagen_schon_da', unterschrieben_am: heute,
-        angenommen_am: fall.angenommen_am || heute, versuche_in_folge: 0,
-        wiedervorlage: plusWerktage(heute, WV.start_nach_unterschrift),
-      }, opt);
-    case 'arzt_anrufen':
-      return aendern(client, fall, { arzt_rueckruf: true, wiedervorlage: plusWerktage(heute, WV.arzt_anrufen) }, opt);
-    case 'arzt_erledigt':
-      if (!fall.arzt_rueckruf) throw new Antwort(409, 'Keine Rückrufbitte offen');
-      return aendern(client, fall, { arzt_rueckruf: false, wiedervorlage: fall.status === 'offen' ? morgenWT : fall.wiedervorlage }, opt);
-    case 'kontakt_nicht_gewuenscht':
-      return aendern(client, fall, { status: 'gesperrt', grund: 'kontakt_nicht_gewuenscht', wiedervorlage: null, arzt_rueckruf: false }, opt);
     case 'notiz': {
       const t = String(p.text ?? '').trim();
       if (t.length > 140) throw new Antwort(400, 'Notiz höchstens 140 Zeichen');
@@ -252,7 +204,7 @@ async function knopfAnwenden(client, fall, knopf, p, heute, userId) {
       return aendern(client, fall, { klaeren: null }, opt);
     case 'verwerfen':
       if (!fall.klaeren) throw new Antwort(409, 'Nur über "Klären" möglich');
-      return aendern(client, fall, { status: 'verworfen', grund: 'geklaert_verworfen', klaeren: null, wiedervorlage: null, arzt_rueckruf: false }, opt);
+      return aendern(client, fall, { status: 'verworfen', grund: 'geklaert_verworfen', klaeren: null, wiedervorlage: null }, opt);
   }
   throw new Antwort(400, 'Unbekannte Aktion');
 }
@@ -270,14 +222,6 @@ export async function naechtlicherLauf(pool, heute) {
        select id, 'automatik', '90_tage', '{"status":"ruhend"}'::jsonb from u`,
       [grenze]
     );
-    const begonnen = await c.query(
-      `with u as (
-         update faelle set status = 'begonnen', geaendert_am = now()
-         where status = 'start_gebucht' and starttermin < $1 returning id)
-       insert into fall_ereignisse (fall_id, art, knopf, nachher)
-       select id, 'automatik', 'start_vorbei', '{"status":"begonnen"}'::jsonb from u`,
-      [heute]
-    );
     // Löschkonzept: Patientennummer 24 Monate nach Abschluss entfernen (auch aus dem Protokoll).
     const geloescht = await c.query(
       `with u as (
@@ -294,7 +238,7 @@ export async function naechtlicherLauf(pool, heute) {
        on conflict (schluessel) do update set wert = excluded.wert`,
       [heute]
     );
-    return { ruhend: ruhend.rowCount, begonnen: begonnen.rowCount, nummern_entfernt: geloescht.rowCount };
+    return { ruhend: ruhend.rowCount, nummern_entfernt: geloescht.rowCount };
   });
 }
 
@@ -343,21 +287,11 @@ export function registerFaelle(app, { pool, broadcast, requireLogin, berlinNow, 
   app.get('/api/faelle/heute', requireLogin, route(async (req, res) => {
     const s = standortParam(req);
     const heute = berlinNow().datum;
-    const [zuordnen, altErledigt, anrufen, start, klaeren, unterschriften] = await Promise.all([
-      pool.query(
-        `select * from faelle where standort = $1 and status = 'unzugeordnet'
-         order by altfall, pb_datum, erstellt_am`, [s]),
-      pool.query(
-        `select count(distinct e.fall_id)::int as n from fall_ereignisse e join faelle f on f.id = e.fall_id
-         where f.altfall and f.standort = $1 and e.art = 'knopf'
-           and e.knopf in ('zuordnen', 'kein_fall', 'altfall_erledigt')
-           and (e.am at time zone 'Europe/Berlin')::date = $2`, [s, heute]),
+    const [zuordnen, anrufen, klaeren, unterschriften] = await Promise.all([
+      pool.query(`select * from faelle where standort = $1 and status = 'unzugeordnet' order by pb_datum, erstellt_am`, [s]),
       pool.query(
         `select * from faelle where standort = $1 and status = 'offen' and wiedervorlage <= $2
          order by wiedervorlage, pb_datum`, [s, heute]),
-      pool.query(
-        `select * from faelle where standort = $1 and status = 'unterschrieben' and starttermin is null
-           and wiedervorlage <= $2 order by wiedervorlage`, [s, heute]),
       pool.query(`select * from faelle where standort = $1 and klaeren is not null order by geaendert_am`, [s]),
       pool.query(
         `select e.id, e.datum, e.uhrzeit, e.mitarbeiter from funnel_entries e
@@ -365,15 +299,10 @@ export function registerFaelle(app, { pool, broadcast, requireLogin, berlinNow, 
          where e.standort = $1 and e.werttyp = 'unterschriebene_unterlagen' and e.datum >= $2 and z.entry_id is null
          order by e.datum, e.uhrzeit`, [s, await startDatum()]),
     ]);
-    const neu = zuordnen.rows.filter((f) => !f.altfall);
-    const alt = zuordnen.rows.filter((f) => f.altfall);
-    const altFrei = Math.max(0, ALTFAELLE_PRO_TAG - altErledigt.rows[0].n);
     res.json({
       heute,
-      zuordnen: [...neu, ...alt.slice(0, altFrei)],
-      altfaelle_rest: Math.max(0, alt.length - altFrei),
+      zuordnen: zuordnen.rows,
       anrufen: anrufen.rows,
-      start: start.rows,
       klaeren: { faelle: klaeren.rows, unterschriften: unterschriften.rows },
     });
   }));
@@ -383,8 +312,8 @@ export function registerFaelle(app, { pool, broadcast, requireLogin, berlinNow, 
     const s = standortParam(req);
     const { rows } = await pool.query(
       `select id, standort, pb_datum, arzt, patientennummer, kostentraeger, status from faelle
-       where status in ('offen', 'ruhend') and patientennummer is not null
-       order by (standort = $1) desc, (status = 'offen') desc, pb_datum desc`, [s]);
+       where status in ('offen', 'start_gebucht', 'ruhend') and patientennummer is not null
+       order by (standort = $1) desc, (status = 'ruhend') asc, pb_datum desc`, [s]);
     res.json(rows);
   }));
 
@@ -394,14 +323,6 @@ export function registerFaelle(app, { pool, broadcast, requireLogin, berlinNow, 
     if (q.length < 3) return res.json([]);
     const { rows } = await pool.query(
       `select * from faelle where patientennummer like '%' || $1 order by erstellt_am desc limit 20`, [q]);
-    res.json(rows);
-  }));
-
-  // Rückrufbitten an den angemeldeten Arzt.
-  app.get('/api/faelle/arzt', requireLogin, route(async (req, res) => {
-    const { rows } = await pool.query(
-      `select id, standort, pb_datum, patientennummer, kostentraeger, status, notiz from faelle
-       where arzt_rueckruf and arzt = $1 order by pb_datum`, [req.user.name]);
     res.json(rows);
   }));
 
@@ -438,7 +359,6 @@ export function registerFaelle(app, { pool, broadcast, requireLogin, berlinNow, 
       const zuordnung = (fallId, art) => c.query(
         'insert into unterschrift_zuordnung (entry_id, fall_id, art, user_id) values ($1, $2, $3, $4)',
         [entry.id, fallId, art, req.user.id]);
-      const wvStart = plusWerktage(entry.datum, WV.start_nach_unterschrift);
 
       if (b.kein_hkp) {
         await zuordnung(null, 'kein_hkp');
@@ -447,10 +367,10 @@ export function registerFaelle(app, { pool, broadcast, requireLogin, berlinNow, 
       if (b.fall_id) {
         const f = await c.query('select * from faelle where id = $1 for update', [b.fall_id]).catch(() => ({ rows: [] }));
         const fall = f.rows[0];
-        if (!fall || !['offen', 'ruhend'].includes(fall.status)) throw new Antwort(409, 'Fall ist nicht mehr offen. Bitte Liste neu laden.');
+        if (!fall || !['offen', 'start_gebucht', 'ruhend'].includes(fall.status)) throw new Antwort(409, 'Fall ist nicht mehr offen. Bitte Liste neu laden.');
         const neu = await aendern(c, fall, {
           status: 'unterschrieben', unterschrieben_am: entry.datum, angenommen_am: fall.angenommen_am || entry.datum,
-          wiedervorlage: wvStart, versuche_in_folge: 0, arzt_rueckruf: false,
+          wiedervorlage: null, versuche_in_folge: 0,
         }, { knopf: 'unterschrift', userId: req.user.id });
         await zuordnung(fall.id, 'fall');
         return neu;
@@ -460,15 +380,15 @@ export function registerFaelle(app, { pool, broadcast, requireLogin, berlinNow, 
         if (b.luecke.patientennummer) {
           nr = normNummer(b.luecke.patientennummer);
           if (!nr) throw new Antwort(400, 'Patientennummer: bis zu 8 Ziffern');
-          const offen = await c.query(`select 1 from faelle where patientennummer = $1 and status in ('offen', 'ruhend')`, [nr]);
+          const offen = await c.query(`select 1 from faelle where patientennummer = $1 and status in ('offen', 'start_gebucht', 'ruhend')`, [nr]);
           if (offen.rows.length) throw new Antwort(409, 'Für diese Nummer gibt es einen offenen Fall. Bitte in der Liste auswählen.');
         }
         const kt = ['privat', 'gkv'].includes(b.luecke.kostentraeger) ? b.luecke.kostentraeger : null;
         const ins = await c.query(
           `insert into faelle (standort, pb_datum, arzt, patientennummer, kostentraeger, status, unterschrieben_am,
-             angenommen_am, wiedervorlage, erfassungsluecke)
-           values ($1, $2, '–', $3, $4, 'unterschrieben', $2, $2, $5, true) returning *`,
-          [entry.standort, entry.datum, nr, kt, wvStart]);
+             angenommen_am, erfassungsluecke)
+           values ($1, $2, '–', $3, $4, 'unterschrieben', $2, $2, true) returning *`,
+          [entry.standort, entry.datum, nr, kt]);
         await ereignis(c, ins.rows[0].id, 'angelegt', 'erfassungsluecke', { patientennummer: nr }, req.user.id);
         await zuordnung(ins.rows[0].id, 'luecke');
         return ins.rows[0];
@@ -479,7 +399,7 @@ export function registerFaelle(app, { pool, broadcast, requireLogin, berlinNow, 
     res.json(ergebnis);
   }));
 
-  // Auswertung: Kohorten nach Monat der Planbesprechung, Annahme innerhalb 30/60/90/180 Tagen.
+  // Auswertung: Kohorten nach Monat der Planbesprechung, Annahme innerhalb 30 und 90 Tagen.
   app.get('/api/faelle/auswertung', requireLogin, route(async (req, res) => {
     const s = String(req.query.standort || 'alle');
     const filter = standorte.includes(s) ? s : null;
@@ -488,9 +408,7 @@ export function registerFaelle(app, { pool, broadcast, requireLogin, berlinNow, 
       `select to_char(pb_datum, 'YYYY-MM') as monat, coalesce(kostentraeger, 'unbekannt') as kt,
               max(pb_datum) as letzter_pb, count(*)::int as n,
               count(*) filter (where angenommen_am - pb_datum <= 30)::int as a30,
-              count(*) filter (where angenommen_am - pb_datum <= 60)::int as a60,
               count(*) filter (where angenommen_am - pb_datum <= 90)::int as a90,
-              count(*) filter (where angenommen_am - pb_datum <= 180)::int as a180,
               count(*) filter (where angenommen_am is not null)::int as ages,
               count(*) filter (where status = 'abgelehnt')::int as abgelehnt,
               count(*) filter (where status in ('offen', 'ruhend'))::int as offen
@@ -502,7 +420,7 @@ export function registerFaelle(app, { pool, broadcast, requireLogin, berlinNow, 
       `select ablehnungsgrund as grund, count(*)::int as n from faelle
        where status = 'abgelehnt' and ($1::text is null or standort = $1) group by 1 order by 2 desc`, [filter]);
     const qualitaet = await pool.query(
-      `select count(*) filter (where status = 'unzugeordnet' and not altfall)::int as unzugeordnet,
+      `select count(*) filter (where status = 'unzugeordnet')::int as unzugeordnet,
               count(*) filter (where erfassungsluecke)::int as erfassungsluecken,
               count(*) filter (where status = 'offen')::int as offen,
               count(*) filter (where status = 'ruhend')::int as ruhend
@@ -514,8 +432,7 @@ export function registerFaelle(app, { pool, broadcast, requireLogin, berlinNow, 
       const reif = (n) => plusTage(letzterTag, n) <= heute;
       return {
         monat: r.monat, kostentraeger: r.kt, n: r.n, abgelehnt: r.abgelehnt, offen: r.offen,
-        nach30: reif(30) ? r.a30 : null, nach60: reif(60) ? r.a60 : null,
-        nach90: reif(90) ? r.a90 : null, nach180: reif(180) ? r.a180 : null,
+        nach30: reif(30) ? r.a30 : null, nach90: reif(90) ? r.a90 : null,
         bisher: r.ages,
       };
     });

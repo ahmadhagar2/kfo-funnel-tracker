@@ -1,5 +1,4 @@
-import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
-import { Fall, fallApi, FAELLE_EVENT, datumKurz, KT_LABEL } from '../../lib/faelle';
+import { useState, useMemo, useRef } from 'react';
 import { FunnelEntry, Standort } from '../../types';
 import { today, weekRange, monthRange } from '../../lib/dateUtils';
 import { filterByRange, planbesprechungenSum } from '../../lib/kpi';
@@ -34,18 +33,6 @@ export default function Planbesprechung({ entries, standort, benutzer, standortQ
   const [lastEntry, setLastEntry] = useState<string | null>(null);
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const didLongPress = useRef(false);
-
-  // Fallliste: Rückrufbitten des Empfangs an diesen Arzt.
-  const [rueckrufe, setRueckrufe] = useState<Fall[]>([]);
-  const ladeRueckrufe = useCallback(() => { fallApi.arzt().then(setRueckrufe).catch(() => {}); }, []);
-  useEffect(() => {
-    ladeRueckrufe();
-    window.addEventListener(FAELLE_EVENT, ladeRueckrufe);
-    return () => window.removeEventListener(FAELLE_EVENT, ladeRueckrufe);
-  }, [ladeRueckrufe]);
-  const rueckrufErledigt = async (id: string) => {
-    try { await fallApi.aktion(id, 'arzt_erledigt'); ladeRueckrufe(); } catch (e) { alert((e as Error).message); }
-  };
 
   const todayStr = today();
   const [weekFrom, weekTo] = weekRange();
@@ -152,22 +139,6 @@ export default function Planbesprechung({ entries, standort, benutzer, standortQ
 
       {lastEntry && (
         <p className="pb-last-entry">Letzter Eintrag: {lastEntry}</p>
-      )}
-
-      {rueckrufe.length > 0 && (
-        <div className="pb-rueckrufe">
-          <h3>Bitte zurückrufen ({rueckrufe.length})</h3>
-          {rueckrufe.map((f) => (
-            <div key={f.id} className="pb-rueckruf">
-              <span className="fall-nr">{f.patientennummer}</span>
-              <span className="fall-meta">
-                {f.kostentraeger ? KT_LABEL[f.kostentraeger] : ''} · PB {datumKurz(f.pb_datum)} · {f.standort}
-                {f.notiz ? ` · „${f.notiz}“` : ''}
-              </span>
-              <button onClick={() => rueckrufErledigt(f.id)}>Angerufen</button>
-            </div>
-          ))}
-        </div>
       )}
     </div>
   );

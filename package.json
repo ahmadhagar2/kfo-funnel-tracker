@@ -10,8 +10,7 @@
     "start": "node server/index.mjs",
     "migrate:supabase": "node scripts/migrate-from-supabase.mjs",
     "test": "node --test test/*.test.mjs",
-    "test:e2e": "node test/fallliste.e2e.mjs",
-    "faelle:altfaelle": "node scripts/altfaelle-anlegen.mjs"
+    "test:e2e": "node test/fallliste.e2e.mjs"
   },
   "dependencies": {
     "chart.js": "^4.4.7",
