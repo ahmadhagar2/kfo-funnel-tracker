@@ -54,4 +54,33 @@ npm run dev   # Vite leitet /api an Port 3000 weiter
 
 - **Empfang**: schnelle Tipp-Erfassung
 - **Planbesprechung**: ein Knopf je Planbesprechung
-- **Dashboard**: Kennzahlen, Funnel, Verläufe
+- **Heute**: Fallliste des Empfangs (Zuordnen, Anrufen, Klären)
+- **Dashboard**: Kennzahlen, Funnel, Verläufe, Annahmequote nach Planbesprechung
+
+## Fallliste (Nachverfolgung offener Behandlungspläne)
+
+Bewusst schlank (KISS): am Fall gibt es nur vier Knöpfe plus Notiz.
+
+1. **Arzt**: Pat.-Nr. eintragen, *Privat/Selbstzahler* oder *GKV* antippen, *Planbesprechung durchgeführt*. Damit ist der Fall offen (Wiedervorlage: privat 7, GKV 21 Werktage nach PB).
+2. **Zuordnen** (nur falls der Arzt keine Nummer eingetragen hat): Empfang tippt die Nummer aus der iVoris-Tagesliste ab und wählt den Kostenträger oder *Sofort unterschrieben*; *Kein Fall* verwirft.
+3. **Anrufen** (fällige Fälle): *Erreicht* → wann wieder (1 Woche, 2 Wochen, Datum) · *Nicht erreicht* (+2 Werktage, nach 3× in Folge ruhend) · *Termin vereinbart* (= angenommen) · *Kein Interesse* (Kosten, andere Praxis, keine Behandlung, kein Kontakt gewünscht, sonstiges) · *Notiz* (max. 140 Zeichen).
+4. **Unterschrift**: Tipp *Unterlagen unterzeichnet* öffnet „Wessen Unterlagen?“ (Filter nach letzten Ziffern). *Nicht in der Liste* = Erfassungslücke, *Kein Behandlungsplan* = anderer Vertrag, *Später* = steht unter **Klären**. Mit der Unterschrift ist der Fall abgeschlossen.
+5. **Suche** nach Pat.-Nr.; ruhende oder abgelehnte Fälle lassen sich wieder aufnehmen.
+
+Automatik (täglich ab 2 Uhr): offene Fälle 90 Tage nach PB bzw. Zuordnung/Wiederaufnahme → ruhend; 24 Monate nach Abschluss werden Pat.-Nr. und Notiz gelöscht (auch im Protokoll). Werktage = Mo–Fr ohne Feiertage Baden-Württemberg.
+
+Auswertung im Dashboard: Annahmequote je PB-Monat nach 30 und 90 Tagen, Privat/GKV getrennt, Ablehnungsgründe.
+
+Datenschutz: gespeichert werden nur Pat.-Nr., Kostenträger, Daten und Knopfdrücke (mit Person und Zeit in `fall_ereignisse`). Keine Namen, keine Diagnosen, keine Beträge, keine externen Dienste, **keine Nachrichten an Patienten**.
+
+Gelöschte Tipps: ein noch nicht zugeordneter Platzhalter verschwindet mit dem Arzt-Tipp; ein zugeordneter Fall landet unter *Klären*. Gleiche Pat.-Nr. bei offenem Fall: alter Fall wird abgelöst, neuer bekommt Version 2.
+
+Start: der erste Serverstart speichert den Starttag (`system_status.fallliste_start`, optional `FALLLISTE_START=YYYY-MM-DD`). Fälle vor dem Start werden nicht nachgetragen.
+
+### Tests
+
+```bash
+npm test                                                     # Werktage, Feiertage, Pat.-Nr.
+BASE=http://localhost:3000 ADMIN_NAME=… ADMIN_PIN=… npm run test:e2e   # nur gegen leere Testinstanz
+psql "$DATABASE_URL" -f test/demo-daten.sql                  # Demodaten (Nummern 999…), nur Testinstanz
+```

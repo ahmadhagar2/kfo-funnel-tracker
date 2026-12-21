@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { hashPin, verifyPin, isValidPin } from './pin.mjs';
+import { registerFaelle, platzhalterAnlegen, vorEintragLoeschen, automatikStarten, normNummer, Antwort } from './faelle.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
@@ -213,20 +214,42 @@ app.get('/api/entries', requireLogin, async (req, res) => {
 });
 
 app.post('/api/entries', requireLogin, async (req, res) => {
-  const { standort, bereich, werttyp, standort_quelle, benutzer_quelle } = req.body || {};
+  const { standort, bereich, werttyp, standort_quelle, benutzer_quelle, patientennummer, kostentraeger } = req.body || {};
   if (!STANDORTE.includes(standort) || !BEREICHE.includes(bereich) || !WERTTYPEN.includes(werttyp)) {
     return res.status(400).json({ error: 'Ungültige Angaben' });
   }
+  // Optional: Pat.-Nr. direkt vom Arzt (nur beim Tipp "Planbesprechung").
+  if (patientennummer && (werttyp !== 'planbesprechung' || !normNummer(patientennummer))) {
+    return res.status(400).json({ error: 'Patientennummer: bis zu 8 Ziffern' });
+  }
   const { datum, uhrzeit } = berlinNow();
-  const { rows } = await pool.query(
-    `insert into funnel_entries (datum, uhrzeit, standort, bereich, mitarbeiter, werttyp, anzahl,
-       standort_quelle, benutzer_quelle, erstellt_von)
-     values ($1, $2, $3, $4, $5, $6, 1, $7, $8, $9) returning id`,
-    [datum, uhrzeit, standort, bereich, req.user.name, werttyp,
-     String(standort_quelle || 'unbekannt').slice(0, 40), String(benutzer_quelle || 'login').slice(0, 40), req.user.id]
-  );
+  const client = await pool.connect();
+  let id;
+  try {
+    await client.query('begin');
+    const { rows } = await client.query(
+      `insert into funnel_entries (datum, uhrzeit, standort, bereich, mitarbeiter, werttyp, anzahl,
+         standort_quelle, benutzer_quelle, erstellt_von)
+       values ($1, $2, $3, $4, $5, $6, 1, $7, $8, $9) returning id`,
+      [datum, uhrzeit, standort, bereich, req.user.name, werttyp,
+       String(standort_quelle || 'unbekannt').slice(0, 40), String(benutzer_quelle || 'login').slice(0, 40), req.user.id]
+    );
+    id = rows[0].id;
+    // Fallliste: jeder Arzt-Tipp "Planbesprechung" legt einen Platzhalter an.
+    if (werttyp === 'planbesprechung') {
+      await platzhalterAnlegen(client, { id, standort, datum, mitarbeiter: req.user.name }, req.user.id, { patientennummer, kostentraeger });
+    }
+    await client.query('commit');
+  } catch (err) {
+    await client.query('rollback');
+    if (err instanceof Antwort) return res.status(err.status).json({ error: err.message });
+    throw err;
+  } finally {
+    client.release();
+  }
   broadcast('entries');
-  res.status(201).json({ id: rows[0].id });
+  if (werttyp === 'planbesprechung') broadcast('faelle');
+  res.status(201).json({ id });
 });
 
 // Löschen: Erfassung nur Einträge von heute, Leitung alle. Jede Löschung wird protokolliert.
@@ -241,6 +264,7 @@ app.delete('/api/entries/:id', requireLogin, async (req, res) => {
   const client = await pool.connect();
   try {
     await client.query('begin');
+    await vorEintragLoeschen(client, e, req.user.id);
     await client.query('insert into entry_deletions (entry, geloescht_von) values ($1, $2)', [JSON.stringify(e), req.user.id]);
     await client.query('delete from funnel_entries where id = $1', [e.id]);
     await client.query('commit');
@@ -251,6 +275,7 @@ app.delete('/api/entries/:id', requireLogin, async (req, res) => {
     client.release();
   }
   broadcast('entries');
+  if (e.werttyp === 'planbesprechung' || e.werttyp === 'unterschriebene_unterlagen') broadcast('faelle');
   res.json({ ok: true });
 });
 
@@ -335,6 +360,9 @@ app.patch('/api/users/:id', requireLogin, requireLeitung, async (req, res) => {
   }
 });
 
+// --- Fallliste ---
+registerFaelle(app, { pool, broadcast, requireLogin, berlinNow, standorte: STANDORTE });
+
 // Fehler einheitlich behandeln
 app.use('/api', (err, _req, res, _next) => {
   console.error(err);
@@ -355,6 +383,12 @@ async function bootstrap() {
   const sql = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
   await pool.query(sql);
   // Erste Leitung anlegen, falls noch keine existiert.
+  // Fallliste: Starttag merken (Unterschrift-Tipps ab hier erscheinen unter "Klären").
+  // Standard: Start der neuen Tracker-Adresse. Davor nachmigrierte Unterschrift-Tipps landen so nicht unter "Klären".
+  await pool.query(
+    `insert into system_status (schluessel, wert) values ('fallliste_start', $1) on conflict (schluessel) do nothing`,
+    [process.env.FALLLISTE_START || '2027-01-01']
+  );
   const { rows } = await pool.query(`select count(*)::int as n from users where rolle = 'leitung' and aktiv and pin_hash is not null`);
   if (rows[0].n === 0) {
     const name = process.env.ADMIN_NAME;
@@ -373,5 +407,8 @@ async function bootstrap() {
 }
 
 bootstrap()
-  .then(() => app.listen(PORT, () => console.log(`Funnel Tracker läuft auf Port ${PORT}`)))
+  .then(() => {
+    automatikStarten(pool, berlinNow, broadcast);
+    app.listen(PORT, () => console.log(`Funnel Tracker läuft auf Port ${PORT}`));
+  })
   .catch((err) => { console.error(err); process.exit(1); });

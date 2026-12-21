@@ -1,4 +1,4 @@
-type View = 'empfang' | 'planbesprechung' | 'dashboard';
+type View = 'empfang' | 'heute' | 'planbesprechung' | 'dashboard';
 
 interface NavProps {
   current: View;
@@ -6,9 +6,10 @@ interface NavProps {
   realtimeConnected: boolean;
   benutzer: string;
   onLogout: () => void;
+  heuteAnzahl: number;
 }
 
-export default function Nav({ current, onChange, realtimeConnected, benutzer, onLogout }: NavProps) {
+export default function Nav({ current, onChange, realtimeConnected, benutzer, onLogout, heuteAnzahl }: NavProps) {
   return (
     <nav className="nav">
       <div className="nav-brand">KFO Funnel</div>
@@ -18,6 +19,12 @@ export default function Nav({ current, onChange, realtimeConnected, benutzer, on
           onClick={() => onChange('empfang')}
         >
           Empfang
+        </button>
+        <button
+          className={current === 'heute' ? 'nav-link active' : 'nav-link'}
+          onClick={() => onChange('heute')}
+        >
+          Heute{heuteAnzahl > 0 && <span className="nav-badge">{heuteAnzahl}</span>}
         </button>
         <button
           className={current === 'planbesprechung' ? 'nav-link active' : 'nav-link'}

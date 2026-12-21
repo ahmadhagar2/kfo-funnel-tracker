@@ -2,6 +2,7 @@ import { useState, useMemo } from 'react';
 import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, LineElement, PointElement, Tooltip, Legend } from 'chart.js';
 import { Bar, Line } from 'react-chartjs-2';
 import { FunnelEntry, Standort } from '../../types';
+import FallAuswertung from '../faelle/FallAuswertung';
 import { today, weekRange, monthRange, prevDay, prevWeekRange, prevMonthRange, weekdayIndex, WEEKDAY_LABELS, getMonthRange } from '../../lib/dateUtils';
 import { filterByRange, filterByStandort, kontakteSum, neuaufnahmenSum, wiedervorstellungenSum, planbesprechungenSum, unterlagenSum, kvAbgegebenSum, conversionRate, delta } from '../../lib/kpi';
 
@@ -171,6 +172,7 @@ export default function Dashboard({ entries }: Props) {
         <ConversionCard label="Planbesprechungen -> Unterlagen" value={conversionRate(kpi.unterlagen, kpi.planbesprechungen)} />
         <ConversionCard label="Gesamtabschlussquote" value={conversionRate(kpi.unterlagen, kpi.kontakte)} />
       </div>
+      <FallAuswertung standort={standort} />
       <div className="charts-grid">
         <div className="chart-card">
           <h3>Neue Kontakte pro Wochentag</h3>

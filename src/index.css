@@ -1093,3 +1093,78 @@ body {
   font-size: 13px;
   margin: 8px 0 0;
 }
+
+/* ============ Fallliste ============ */
+.nav-badge {
+  display: inline-block; margin-left: 6px; min-width: 20px; padding: 1px 6px;
+  border-radius: 10px; background: #dc2626; color: #fff; font-size: 12px; font-weight: 700; text-align: center;
+}
+.heute { max-width: 900px; margin: 0 auto; padding: 16px; }
+.heute-kopf { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.heute-kopf h2 { margin: 0; font-size: 20px; }
+.heute-meldung { background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; padding: 8px 12px; border-radius: var(--radius); margin-bottom: 12px; }
+.heute-fertig { text-align: center; color: var(--green); font-weight: 600; padding: 32px 0; font-size: 18px; }
+.heute-block { margin-bottom: 24px; }
+.heute-block h3 { font-size: 16px; margin: 0 0 6px; display: flex; align-items: center; gap: 8px; }
+.heute-block .anzahl { background: var(--text); color: #fff; border-radius: 10px; padding: 0 8px; font-size: 12px; }
+.hinweis { color: var(--text-muted); font-size: 13px; margin: 0 0 8px; }
+.fall-karte {
+  background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--blue);
+  border-radius: var(--radius); padding: 12px; margin-bottom: 10px;
+}
+.fall-karte.zuordnen { border-left-color: var(--purple); }
+.fall-karte.arzt { border-left-color: var(--amber); }
+.fall-kopf { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.fall-nr { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 20px; font-weight: 700; letter-spacing: 1px; }
+.fall-kt { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 10px; background: #e0e7ff; color: #3730a3; }
+.fall-kt.gkv { background: #f1f5f9; color: #334155; }
+.fall-tag, .fall-status { font-size: 12px; padding: 2px 8px; border-radius: 10px; background: #fef3c7; color: #92400e; }
+.fall-status { background: #f1f5f9; color: var(--text); }
+.fall-meta { color: var(--text-muted); font-size: 13px; margin-top: 4px; }
+.fall-notiz { font-size: 13px; margin-top: 4px; font-style: italic; }
+.fall-klaeren { font-size: 13px; margin-top: 4px; color: #b91c1c; font-weight: 600; }
+.fall-knoepfe, .fall-auswahl, .zuordnen-zeile { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; align-items: center; }
+.fall-auswahl { background: var(--bg); padding: 8px; border-radius: var(--radius); }
+.fall-knoepfe button, .fall-auswahl button, .zuordnen-zeile button, .pb-rueckruf button {
+  min-height: 44px; padding: 8px 14px; border-radius: var(--radius); border: 1px solid var(--border);
+  background: var(--surface); color: var(--text); font-size: 15px; font-weight: 600; cursor: pointer;
+}
+.fall-knoepfe button:disabled, .fall-auswahl button:disabled, .zuordnen-zeile button:disabled { opacity: 0.4; cursor: default; }
+button.gruen { background: var(--green) !important; color: #fff !important; border-color: var(--green) !important; }
+button.rot { color: #b91c1c !important; border-color: #fca5a5 !important; }
+button.leise { color: var(--text-muted) !important; }
+button.link { border: none !important; background: none !important; color: var(--text-muted) !important; text-decoration: underline; min-height: 0 !important; }
+.zuordnen-zeile.klein button.chip { min-height: 32px; padding: 4px 10px; font-size: 13px; font-weight: 500; border-radius: 16px; }
+.zuordnen-zeile.klein button.chip.aktiv { background: var(--purple); color: #fff; border-color: var(--purple); }
+.zuordnen-zeile .spacer { flex: 1; }
+.fall-nr-input {
+  font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 20px; letter-spacing: 1px;
+  width: 150px; padding: 8px 10px; border: 2px solid var(--border); border-radius: var(--radius);
+}
+.fall-nr-input.breit { width: 100%; box-sizing: border-box; margin-bottom: 10px; }
+.fall-nr-input:focus { border-color: var(--blue); outline: none; }
+.fall-auswahl input[type="date"], .fall-auswahl input[type="month"] { font-size: 16px; padding: 6px 8px; margin-left: 6px; }
+.fall-notiz-input { flex: 1; min-width: 200px; font-size: 15px; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius); }
+.fall-zaehler { font-size: 12px; color: var(--text-muted); }
+.unterschrift-liste { display: flex; flex-direction: column; gap: 6px; max-height: 45dvh; overflow-y: auto; }
+.unterschrift-zeile {
+  display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; text-align: left;
+  padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); cursor: pointer;
+}
+.unterschrift-zeile:hover { border-color: var(--green); background: #f0fdf4; }
+.pb-rueckrufe { margin-top: 24px; background: #fffbeb; border: 1px solid #fcd34d; border-radius: var(--radius); padding: 12px; }
+.pb-rueckrufe h3 { margin: 0 0 8px; font-size: 16px; }
+.pb-rueckruf { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 6px 0; border-top: 1px solid #fde68a; }
+.pb-rueckruf .fall-meta { flex: 1; margin: 0; }
+.fall-auswertung { margin-top: 24px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
+.fall-auswertung h3 { margin-top: 0; }
+table.kohorten { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 14px; }
+table.kohorten th, table.kohorten td { padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: right; }
+table.kohorten th:first-child, table.kohorten td:first-child { text-align: left; }
+table.kohorten th { color: var(--text-muted); font-weight: 600; }
+.fall-qualitaet { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 12px; font-size: 13px; color: var(--text-muted); }
+.fall-nr-input.suche { width: 190px; font-size: 16px; }
+.pb-patient { display: flex; gap: 8px; justify-content: center; align-items: center; flex-wrap: wrap; margin-bottom: 4px; }
+.pb-patient .chip { min-height: 44px; padding: 8px 14px; border-radius: 22px; border: 1px solid var(--border); background: var(--surface); font-size: 15px; font-weight: 600; cursor: pointer; }
+.pb-patient .chip.aktiv { background: var(--purple); color: #fff; border-color: var(--purple); }
+.pb-patient + .pb-context { margin-bottom: 16px; }

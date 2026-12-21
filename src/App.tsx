@@ -5,13 +5,15 @@ import UserModal from './components/UserModal';
 import Empfang from './components/views/Empfang';
 import Planbesprechung from './components/views/Planbesprechung';
 import Dashboard from './components/views/Dashboard';
+import Heute from './components/views/Heute';
+import { useFaelleHeute } from './hooks/useFaelle';
 import { useEntries } from './hooks/useEntries';
 import { useUsers } from './hooks/useUsers';
 import { useAuth } from './hooks/useAuth';
 import { Standort, STANDORT_FARBEN, Bereich, Werttyp } from './types';
 import { today } from './lib/dateUtils';
 
-type View = 'empfang' | 'planbesprechung' | 'dashboard';
+type View = 'empfang' | 'heute' | 'planbesprechung' | 'dashboard';
 
 // Descriptor of the just-saved event, used to compose the toast and to undo it.
 export interface SavedInfo {
@@ -54,6 +56,7 @@ export default function App() {
   const { entries, loading, realtimeConnected, addEntry, removeEntry, decrementOrRemove } =
     useEntries(!!me);
   const { users, addUser, updateUser } = useUsers(istLeitung);
+  const faelle = useFaelleHeute(standort, !!me);
 
   // Immer-aktuelle Eintragsliste für Undo (vermeidet veraltete Closures).
   const entriesRef = useRef(entries);
@@ -134,7 +137,7 @@ export default function App() {
   }
 
   // Ereigniserfassung braucht zwingend Standort UND Benutzer.
-  const needsContext = view === 'empfang' || view === 'planbesprechung';
+  const needsContext = view === 'empfang' || view === 'heute' || view === 'planbesprechung';
   const farbe = standort ? STANDORT_FARBEN[standort] : '#1a1a2e';
 
   let body;
@@ -193,6 +196,9 @@ export default function App() {
             onOpenUserModal={() => setShowUserModal(true)}
           />
         )}
+        {view === 'heute' && standort && (
+          <Heute standort={standort} daten={faelle.daten} fehler={faelle.fehler} />
+        )}
         {view === 'planbesprechung' && standort && benutzer && (
           <Planbesprechung
             entries={entries}
@@ -212,7 +218,7 @@ export default function App() {
 
   return (
     <div className="app">
-      <Nav current={view} onChange={setView} realtimeConnected={realtimeConnected} benutzer={me.name} onLogout={wechselBenutzer} />
+      <Nav current={view} onChange={setView} realtimeConnected={realtimeConnected} benutzer={me.name} onLogout={wechselBenutzer} heuteAnzahl={faelle.anzahl} />
       <main className="main">{body}</main>
       {showUserModal && istLeitung && (
         <UserModal

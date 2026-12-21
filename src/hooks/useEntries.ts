@@ -50,7 +50,12 @@ export function useEntries(enabled: boolean) {
       setRealtimeConnected(true);
       fetchEntries(); // nach Wiederverbindung Verpasstes nachladen
     });
-    es.addEventListener('entries', () => fetchEntries());
+    es.addEventListener('entries', () => {
+      fetchEntries();
+      window.dispatchEvent(new Event('faelle-update'));
+    });
+    // Fallliste: eigene Ansichten laden selbst neu.
+    es.addEventListener('faelle', () => window.dispatchEvent(new Event('faelle-update')));
     es.onerror = () => setRealtimeConnected(false);
 
     return () => {
@@ -67,19 +72,25 @@ export function useEntries(enabled: boolean) {
       werttyp: Werttyp;
       standort_quelle?: string;
       benutzer_quelle?: string;
+      patientennummer?: string;
+      kostentraeger?: 'privat' | 'gkv';
     }) => {
       // mitarbeiter, Datum und Uhrzeit setzt der Server (angemeldete Person, Zeitzone Berlin).
       try {
-        await post('/entries', {
+        const r = await post<{ id: string }>('/entries', {
           standort: params.standort,
           bereich: params.bereich,
           werttyp: params.werttyp,
           standort_quelle: params.standort_quelle ?? 'unbekannt',
           benutzer_quelle: params.benutzer_quelle ?? 'login',
+          patientennummer: params.patientennummer || undefined,
+          kostentraeger: params.kostentraeger,
         });
+        return r.id;
       } catch (error) {
         console.error('Error adding entry:', error);
         alert('Eintrag konnte nicht gespeichert werden. Bitte erneut tippen.');
+        return null;
       }
     },
     []

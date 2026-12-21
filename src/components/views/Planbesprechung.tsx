@@ -17,7 +17,9 @@ interface Props {
     werttyp: 'planbesprechung';
     standort_quelle?: string;
     benutzer_quelle?: string;
-  }) => Promise<void>;
+    patientennummer?: string;
+    kostentraeger?: 'privat' | 'gkv';
+  }) => Promise<string | null>;
   removeEntry: (id: string) => Promise<void>;
   onSaved: (info: SavedInfo) => void;
 }
@@ -25,6 +27,9 @@ interface Props {
 export default function Planbesprechung({ entries, standort, benutzer, standortQuelle, benutzerQuelle, addEntry, removeEntry, onSaved }: Props) {
   const arzt = benutzer;
   const [pressing, setPressing] = useState(false);
+  // Fallliste: Arzt trägt die Pat.-Nr. gleich mit ein (Kostenträger optional).
+  const [nr, setNr] = useState('');
+  const [kt, setKt] = useState<'privat' | 'gkv' | null>(null);
   const [lastEntry, setLastEntry] = useState<string | null>(null);
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const didLongPress = useRef(false);
@@ -69,15 +74,20 @@ export default function Planbesprechung({ entries, standort, benutzer, standortQ
   const handleClick = async () => {
     if (didLongPress.current) return;
     if (!arzt) return;
-    await addEntry({
+    const id = await addEntry({
       standort,
       bereich: 'Planbesprechungszimmer',
       mitarbeiter: arzt,
       werttyp: 'planbesprechung',
       standort_quelle: standortQuelle,
       benutzer_quelle: benutzerQuelle,
+      patientennummer: nr || undefined,
+      kostentraeger: nr && kt ? kt : undefined,
     });
-    setLastEntry(new Date().toLocaleTimeString('de-DE', { hour12: false }).slice(0, 5) + ' Uhr');
+    if (!id) return;
+    setLastEntry(new Date().toLocaleTimeString('de-DE', { hour12: false }).slice(0, 5) + ' Uhr' + (nr ? ` · Pat.-Nr. ${nr.padStart(8, '0')}` : ' · ohne Nummer'));
+    setNr('');
+    setKt(null);
     onSaved({ ereignis: 'Planbesprechung', standort, bereich: 'Planbesprechungszimmer', werttyp: 'planbesprechung' });
   };
 
@@ -97,6 +107,21 @@ export default function Planbesprechung({ entries, standort, benutzer, standortQ
           <span className="pb-kpi-label">Monat</span>
         </div>
       </div>
+
+      <div className="pb-patient">
+        <input
+          className="fall-nr-input"
+          inputMode="numeric"
+          autoComplete="off"
+          maxLength={8}
+          placeholder="Pat.-Nr."
+          value={nr}
+          onChange={(e) => setNr(e.target.value.replace(/\D/g, ''))}
+        />
+        <button className={'chip' + (kt === 'privat' ? ' aktiv' : '')} onClick={() => setKt(kt === 'privat' ? null : 'privat')}>Privat/Selbstzahler</button>
+        <button className={'chip' + (kt === 'gkv' ? ' aktiv' : '')} onClick={() => setKt(kt === 'gkv' ? null : 'gkv')}>GKV</button>
+      </div>
+      <p className="pb-context">Nummer aus iVoris. Ohne Nummer ordnet der Empfang zu.</p>
 
       <button
         className={`pb-big-button ${pressing ? 'pressing' : ''}`}
