@@ -9,7 +9,7 @@ const ARTEN = [
 ];
 
 export default function ZuordnenKarte({ fall, onFertig }: { fall: Fall; onFertig: (t: string) => void }) {
-  const [nr, setNr] = useState('');
+  const [nr, setNr] = useState(fall.patientennummer ?? '');
   const [art, setArt] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const gueltig = /^[0-9]{1,8}$/.test(nr);
@@ -34,6 +34,7 @@ export default function ZuordnenKarte({ fall, onFertig }: { fall: Fall; onFertig
       <div className="fall-meta">
         PB {datumKurz(fall.pb_datum)} · {fall.arzt}
         {fall.altfall && <span className="fall-tag">Altfall</span>}
+        {fall.patientennummer && <span className="fall-tag">Nr. vom Arzt</span>}
       </div>
       <div className="zuordnen-zeile">
         <input

@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { hashPin, verifyPin, isValidPin } from './pin.mjs';
-import { registerFaelle, platzhalterAnlegen, vorEintragLoeschen, automatikStarten } from './faelle.mjs';
+import { registerFaelle, platzhalterAnlegen, vorEintragLoeschen, automatikStarten, normNummer, Antwort } from './faelle.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
@@ -214,9 +214,13 @@ app.get('/api/entries', requireLogin, async (req, res) => {
 });
 
 app.post('/api/entries', requireLogin, async (req, res) => {
-  const { standort, bereich, werttyp, standort_quelle, benutzer_quelle } = req.body || {};
+  const { standort, bereich, werttyp, standort_quelle, benutzer_quelle, patientennummer, kostentraeger } = req.body || {};
   if (!STANDORTE.includes(standort) || !BEREICHE.includes(bereich) || !WERTTYPEN.includes(werttyp)) {
     return res.status(400).json({ error: 'Ungültige Angaben' });
+  }
+  // Optional: Pat.-Nr. direkt vom Arzt (nur beim Tipp "Planbesprechung").
+  if (patientennummer && (werttyp !== 'planbesprechung' || !normNummer(patientennummer))) {
+    return res.status(400).json({ error: 'Patientennummer: bis zu 8 Ziffern' });
   }
   const { datum, uhrzeit } = berlinNow();
   const client = await pool.connect();
@@ -233,11 +237,12 @@ app.post('/api/entries', requireLogin, async (req, res) => {
     id = rows[0].id;
     // Fallliste: jeder Arzt-Tipp "Planbesprechung" legt einen Platzhalter an.
     if (werttyp === 'planbesprechung') {
-      await platzhalterAnlegen(client, { id, standort, datum, mitarbeiter: req.user.name }, req.user.id);
+      await platzhalterAnlegen(client, { id, standort, datum, mitarbeiter: req.user.name }, req.user.id, { patientennummer, kostentraeger });
     }
     await client.query('commit');
   } catch (err) {
     await client.query('rollback');
+    if (err instanceof Antwort) return res.status(err.status).json({ error: err.message });
     throw err;
   } finally {
     client.release();

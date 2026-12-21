@@ -61,7 +61,7 @@ npm run dev   # Vite leitet /api an Port 3000 weiter
 
 Ablauf ohne Zusatzarbeit für die Ärzte:
 
-1. Arzt tippt wie bisher **Planbesprechung** → der Server legt in derselben Transaktion einen Platzhalter an.
+1. Arzt tippt wie bisher **Planbesprechung** → der Server legt in derselben Transaktion einen Platzhalter an. Der Arzt kann darüber die Pat.-Nr. eintragen und Privat/Selbstzahler oder GKV wählen: dann ist der Fall sofort offen und Schritt 2 entfällt. Nur mit Nummer erscheint der Fall unter *Zuordnen* mit vorausgefüllter Nummer.
 2. Empfang öffnet **Heute → Zuordnen**, tippt die Pat.-Nr. aus der iVoris-Tagesliste ab (8-stellig, führende Nullen werden ergänzt) und wählt *Privat/Selbstzahler offen* (Wiedervorlage 7 Werktage nach PB), *GKV offen* (21 Werktage) oder *Sofort unterschrieben*. Spontane Planbesprechungen ohne Planis-Termin werden genauso zugeordnet. *Kein Fall* verwirft den Platzhalter.
 3. Fällige Fälle stehen unter **Anrufen** mit sechs Knöpfen: Erreicht (überlegt +10, Finanzierung +5, späterer Beginn = 15 Werktage vor Wunschmonat, Zweitmeinung +15), Nicht erreicht (+2, nach 3× in Folge ruhend), Rückruf (Datum), Versicherung (+15), Termin vereinbart, Kein Interesse (Grund). Unter „…“: Unterlagen waren schon da, Arzt soll anrufen, Kontakt nicht gewünscht, Notiz (max. 140 Zeichen).
 4. Tipp **Unterlagen unterzeichnet** öffnet sofort „Wessen Unterlagen?“ mit den offenen Fällen (Filter nach letzten Ziffern). *Nicht in der Liste* legt einen Fall mit Kennzeichen „ohne Arzt-Tipp“ an (Erfassungslücke), *Kein Behandlungsplan* für andere Verträge, *Später* schiebt den Tipp nach **Klären**.

@@ -186,4 +186,26 @@ await t('Ohne Anmeldung kein Zugriff', async () => {
   const anon = client();
   ok(await anon.get('/faelle/heute?standort=' + S), 401);
 });
+
+await t('Arzt trägt Pat.-Nr. und Kostenträger ein -> Fall direkt offen', async () => {
+  const n1 = nr();
+  const { id } = ok(await arzt.post('/entries', { standort: S, bereich: 'Planbesprechungszimmer', werttyp: 'planbesprechung', patientennummer: n1, kostentraeger: 'privat' }), 201);
+  const h = await heute();
+  assert.ok(!h.zuordnen.some((x) => x.pb_entry_id === id), 'nicht mehr unter Zuordnen');
+  const f = ok(await empfang.get('/faelle/suche?nr=' + n1)).find((x) => x.pb_entry_id === id);
+  assert.equal(f.status, 'offen'); assert.equal(f.kostentraeger, 'privat');
+});
+
+await t('Arzt trägt nur Pat.-Nr. ein -> Zuordnen mit vorausgefüllter Nummer', async () => {
+  const n1 = nr();
+  const { id } = ok(await arzt.post('/entries', { standort: S, bereich: 'Planbesprechungszimmer', werttyp: 'planbesprechung', patientennummer: n1 }), 201);
+  const f = (await heute()).zuordnen.find((x) => x.pb_entry_id === id);
+  assert.equal(f.patientennummer, n1);
+});
+
+await t('Ungültige Nummer vom Arzt: nichts gespeichert', async () => {
+  const vor = (await heute()).zuordnen.length;
+  ok(await arzt.post('/entries', { standort: S, bereich: 'Planbesprechungszimmer', werttyp: 'planbesprechung', patientennummer: '12x' }), 400);
+  assert.equal((await heute()).zuordnen.length, vor);
+});
 console.log(`${n} Tests bestanden`);

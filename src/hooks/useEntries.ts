@@ -72,6 +72,8 @@ export function useEntries(enabled: boolean) {
       werttyp: Werttyp;
       standort_quelle?: string;
       benutzer_quelle?: string;
+      patientennummer?: string;
+      kostentraeger?: 'privat' | 'gkv';
     }) => {
       // mitarbeiter, Datum und Uhrzeit setzt der Server (angemeldete Person, Zeitzone Berlin).
       try {
@@ -81,6 +83,8 @@ export function useEntries(enabled: boolean) {
           werttyp: params.werttyp,
           standort_quelle: params.standort_quelle ?? 'unbekannt',
           benutzer_quelle: params.benutzer_quelle ?? 'login',
+          patientennummer: params.patientennummer || undefined,
+          kostentraeger: params.kostentraeger,
         });
         return r.id;
       } catch (error) {

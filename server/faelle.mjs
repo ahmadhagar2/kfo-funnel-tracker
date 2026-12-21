@@ -92,12 +92,18 @@ async function ereignis(client, fallId, art, knopf, nachher, userId) {
 // ---------- Aufrufe aus der Eintragslogik (gleiche Transaktion) ----------
 
 // Arzt-Tipp "Planbesprechung" -> Platzhalter.
-export async function platzhalterAnlegen(client, entry, userId) {
+// Trägt der Arzt die Pat.-Nr. (und optional den Kostenträger) gleich mit ein, wird der Fall
+// direkt zugeordnet; ohne Kostenträger steht er mit vorausgefüllter Nummer unter "Zuordnen".
+export async function platzhalterAnlegen(client, entry, userId, arztAngaben = {}) {
+  const nr = arztAngaben.patientennummer ? normNummer(arztAngaben.patientennummer) : null;
   const { rows } = await client.query(
-    `insert into faelle (standort, pb_entry_id, pb_datum, arzt) values ($1, $2, $3, $4) returning id`,
-    [entry.standort, entry.id, entry.datum, entry.mitarbeiter]
+    `insert into faelle (standort, pb_entry_id, pb_datum, arzt, patientennummer) values ($1, $2, $3, $4, $5) returning *`,
+    [entry.standort, entry.id, entry.datum, entry.mitarbeiter, nr]
   );
-  await ereignis(client, rows[0].id, 'angelegt', 'arzt_tipp', null, userId);
+  await ereignis(client, rows[0].id, 'angelegt', nr ? 'arzt_tipp_mit_nummer' : 'arzt_tipp', nr ? { patientennummer: nr } : null, userId);
+  if (nr && ['privat', 'gkv'].includes(arztAngaben.kostentraeger)) {
+    await knopfAnwenden(client, rows[0], 'zuordnen', { patientennummer: nr, art: arztAngaben.kostentraeger }, entry.datum, userId);
+  }
 }
 
 // Vor dem Löschen eines Eintrags: unberührte Platzhalter mitlöschen, alles andere nach "Klären".

@@ -1164,3 +1164,7 @@ table.kohorten th:first-child, table.kohorten td:first-child { text-align: left;
 table.kohorten th { color: var(--text-muted); font-weight: 600; }
 .fall-qualitaet { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 12px; font-size: 13px; color: var(--text-muted); }
 .fall-nr-input.suche { width: 190px; font-size: 16px; }
+.pb-patient { display: flex; gap: 8px; justify-content: center; align-items: center; flex-wrap: wrap; margin-bottom: 4px; }
+.pb-patient .chip { min-height: 44px; padding: 8px 14px; border-radius: 22px; border: 1px solid var(--border); background: var(--surface); font-size: 15px; font-weight: 600; cursor: pointer; }
+.pb-patient .chip.aktiv { background: var(--purple); color: #fff; border-color: var(--purple); }
+.pb-patient + .pb-context { margin-bottom: 16px; }
