@@ -39,7 +39,7 @@ export default function ZuordnenKarte({ fall, onFertig }: { fall: Fall; onFertig
           value={nr}
           onChange={(e) => setNr(e.target.value.replace(/\D/g, ''))}
         />
-        <button disabled={!gueltig || busy} onClick={() => zuordnen('privat', 'Privat/Selbstzahler offen')}>Privat/Selbstzahler offen</button>
+        <button disabled={!gueltig || busy} onClick={() => zuordnen('privat', 'PKV/SZ offen')}>PKV/SZ offen</button>
         <button disabled={!gueltig || busy} onClick={() => zuordnen('gkv', 'GKV offen')}>GKV offen</button>
         <button className="gruen" disabled={!gueltig || busy} onClick={() => zuordnen('sofort', 'Sofort unterschrieben')}>Sofort unterschrieben</button>
         <span className="spacer" />

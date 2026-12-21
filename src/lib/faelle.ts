@@ -64,7 +64,7 @@ export const ABLEHNUNG: { key: string; label: string }[] = [
   { key: 'sonstiges', label: 'Sonstiges' },
 ];
 
-export const KT_LABEL = { privat: 'Privat/Selbstzahler', gkv: 'GKV' } as const;
+export const KT_LABEL = { privat: 'PKV/SZ', gkv: 'GKV' } as const;
 
 export function datumKurz(d: string | null | undefined): string {
   if (!d) return '–';

@@ -118,7 +118,7 @@ export default function Planbesprechung({ entries, standort, benutzer, standortQ
           value={nr}
           onChange={(e) => setNr(e.target.value.replace(/\D/g, ''))}
         />
-        <button className={'chip' + (kt === 'privat' ? ' aktiv' : '')} onClick={() => setKt(kt === 'privat' ? null : 'privat')}>Privat/Selbstzahler</button>
+        <button className={'chip' + (kt === 'privat' ? ' aktiv' : '')} onClick={() => setKt(kt === 'privat' ? null : 'privat')}>PKV/SZ</button>
         <button className={'chip' + (kt === 'gkv' ? ' aktiv' : '')} onClick={() => setKt(kt === 'gkv' ? null : 'gkv')}>GKV</button>
       </div>
       <p className="pb-context">Nummer aus iVoris. Ohne Nummer ordnet der Empfang zu.</p>

@@ -81,7 +81,7 @@ export default function UnterschriftModal({ entryId, standort, onClose }: Props)
               <input className="fall-nr-input breit" inputMode="numeric" autoFocus maxLength={8} placeholder="Pat.-Nr."
                 value={nr} onChange={(e) => setNr(e.target.value.replace(/\D/g, ''))} />
               <div className="fall-knoepfe">
-                <button disabled={busy || !nr} onClick={() => senden({ luecke: { patientennummer: nr, kostentraeger: 'privat' } }, `Unterschrift · ${nr.padStart(8, '0')}`)}>Privat/Selbstzahler</button>
+                <button disabled={busy || !nr} onClick={() => senden({ luecke: { patientennummer: nr, kostentraeger: 'privat' } }, `Unterschrift · ${nr.padStart(8, '0')}`)}>PKV/SZ</button>
                 <button disabled={busy || !nr} onClick={() => senden({ luecke: { patientennummer: nr, kostentraeger: 'gkv' } }, `Unterschrift · ${nr.padStart(8, '0')}`)}>GKV</button>
                 <button className="leise" onClick={() => setLuecke(false)}>Zurück</button>
               </div>

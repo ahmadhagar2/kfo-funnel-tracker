@@ -61,7 +61,7 @@ npm run dev   # Vite leitet /api an Port 3000 weiter
 
 Bewusst schlank (KISS): am Fall gibt es nur vier Knöpfe plus Notiz.
 
-1. **Arzt**: Pat.-Nr. eintragen, *Privat/Selbstzahler* oder *GKV* antippen, *Planbesprechung durchgeführt*. Damit ist der Fall offen (Wiedervorlage: privat 7, GKV 21 Werktage nach PB).
+1. **Arzt**: Pat.-Nr. eintragen, *PKV/SZ* oder *GKV* antippen, *Planbesprechung durchgeführt*. Damit ist der Fall offen (Wiedervorlage: privat 7, GKV 21 Werktage nach PB).
 2. **Zuordnen** (nur falls der Arzt keine Nummer eingetragen hat): Empfang tippt die Nummer aus der iVoris-Tagesliste ab und wählt den Kostenträger oder *Sofort unterschrieben*; *Kein Fall* verwirft.
 3. **Anrufen** (fällige Fälle): *Erreicht* → wann wieder (1 Woche, 2 Wochen, Datum) · *Nicht erreicht* (+2 Werktage, nach 3× in Folge ruhend) · *Termin vereinbart* (= angenommen) · *Kein Interesse* (Kosten, andere Praxis, keine Behandlung, kein Kontakt gewünscht, sonstiges) · *Notiz* (max. 140 Zeichen).
 4. **Unterschrift**: Tipp *Unterlagen unterzeichnet* öffnet „Wessen Unterlagen?“ (Filter nach letzten Ziffern). *Nicht in der Liste* = Erfassungslücke, *Kein Behandlungsplan* = anderer Vertrag, *Später* = steht unter **Klären**. Mit der Unterschrift ist der Fall abgeschlossen.

@@ -54,7 +54,7 @@ export default function FallAuswertung({ standort }: { standort: string }) {
       <div className="period-selector">
         {(['alle', 'privat', 'gkv'] as KT[]).map((k) => (
           <button key={k} className={kt === k ? 'period-btn active' : 'period-btn'} onClick={() => setKt(k)}>
-            {k === 'alle' ? 'Alle' : k === 'privat' ? 'Privat/Selbstzahler' : 'GKV'}
+            {k === 'alle' ? 'Alle' : k === 'privat' ? 'PKV/SZ' : 'GKV'}
           </button>
         ))}
       </div>
