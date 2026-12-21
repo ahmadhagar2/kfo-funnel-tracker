@@ -54,4 +54,43 @@ npm run dev   # Vite leitet /api an Port 3000 weiter
 
 - **Empfang**: schnelle Tipp-Erfassung
 - **Planbesprechung**: ein Knopf je Planbesprechung
-- **Dashboard**: Kennzahlen, Funnel, Verläufe
+- **Heute**: Fallliste des Empfangs (Zuordnen, Anrufen, Start vereinbaren, Klären)
+- **Dashboard**: Kennzahlen, Funnel, Verläufe, Annahmequote nach Planbesprechung
+
+## Fallliste (Nachverfolgung offener Behandlungspläne)
+
+Ablauf ohne Zusatzarbeit für die Ärzte:
+
+1. Arzt tippt wie bisher **Planbesprechung** → der Server legt in derselben Transaktion einen Platzhalter an.
+2. Empfang öffnet **Heute → Zuordnen**, tippt die Pat.-Nr. aus der iVoris-Tagesliste ab (8-stellig, führende Nullen werden ergänzt) und wählt *Privat/Selbstzahler offen* (Wiedervorlage 7 Werktage nach PB), *GKV offen* (21 Werktage) oder *Sofort unterschrieben*. Spontane Planbesprechungen ohne Planis-Termin werden genauso zugeordnet. *Kein Fall* verwirft den Platzhalter.
+3. Fällige Fälle stehen unter **Anrufen** mit sechs Knöpfen: Erreicht (überlegt +10, Finanzierung +5, späterer Beginn = 15 Werktage vor Wunschmonat, Zweitmeinung +15), Nicht erreicht (+2, nach 3× in Folge ruhend), Rückruf (Datum), Versicherung (+15), Termin vereinbart, Kein Interesse (Grund). Unter „…“: Unterlagen waren schon da, Arzt soll anrufen, Kontakt nicht gewünscht, Notiz (max. 140 Zeichen).
+4. Tipp **Unterlagen unterzeichnet** öffnet sofort „Wessen Unterlagen?“ mit den offenen Fällen (Filter nach letzten Ziffern). *Nicht in der Liste* legt einen Fall mit Kennzeichen „ohne Arzt-Tipp“ an (Erfassungslücke), *Kein Behandlungsplan* für andere Verträge, *Später* schiebt den Tipp nach **Klären**.
+5. Drei Werktage nach der Unterschrift ohne Starttermin erscheint der Fall unter **Start vereinbaren**.
+6. **Arzt soll anrufen** erscheint beim betreffenden Arzt in der Ansicht *Planbesprechung* (Knopf *Angerufen*).
+
+Automatik (täglich ab 2 Uhr, holt verpasste Läufe nach): offene Fälle 90 Tage nach PB bzw. nach Zuordnung/Wiederaufnahme → ruhend; Tag nach dem Starttermin → begonnen; 24 Monate nach Abschluss werden Pat.-Nr. und Notiz gelöscht (auch im Protokoll). Werktage = Mo–Fr ohne Feiertage Baden-Württemberg.
+
+Datenschutz: gespeichert werden nur Pat.-Nr., Kostenträger, Daten und Knopfdrücke (mit Person und Zeit in `fall_ereignisse`). Keine Namen, keine Diagnosen, keine Beträge, keine externen Dienste, **keine Nachrichten an Patienten**.
+
+Gelöschte Tipps: Wird ein Arzt-Tipp gelöscht, verschwindet ein noch nicht zugeordneter Platzhalter mit. Ist er schon zugeordnet, landet der Fall unter *Klären*. Gleiches gilt für gelöschte Unterschrift-Tipps.
+
+Gleiche Pat.-Nr. bei bereits offenem Fall: der alte Fall wird als „neue Version“ abgeschlossen, der neue bekommt Version 2.
+
+### Altfälle (einmalig)
+
+Platzhalter für Planbesprechungen vor dem Start der Fallliste (Standard ab 01.10.2026) anlegen. Sie erscheinen gestaffelt mit höchstens 5 pro Tag und Standort unter *Zuordnen* und haben zusätzlich den Knopf *Erledigt*.
+
+```bash
+DRY_RUN=1 node scripts/altfaelle-anlegen.mjs   # nur zählen
+node scripts/altfaelle-anlegen.mjs             # anlegen (wiederholbar, legt nichts doppelt an)
+```
+
+Der Starttag der Fallliste wird beim ersten Start gespeichert (`system_status.fallliste_start`, optional per `FALLLISTE_START=YYYY-MM-DD` vorgeben). Arzt-Tipps, die per Datenumzug-Skript nachträglich übernommen wurden, haben keinen Platzhalter; das Altfall-Skript erfasst sie bis zum Starttag.
+
+### Tests
+
+```bash
+npm test                                                     # Werktage, Feiertage, Pat.-Nr.
+BASE=http://localhost:3000 ADMIN_NAME=… ADMIN_PIN=… npm run test:e2e   # nur gegen leere Testinstanz
+psql "$DATABASE_URL" -f test/demo-daten.sql                  # Demodaten (Nummern 999…), nur Testinstanz
+```

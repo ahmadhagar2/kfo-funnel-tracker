@@ -3,6 +3,7 @@ import { FunnelEntry, Standort, Werttyp, WERTTYP_LABELS, WERTTYP_COLORS, KONTAKT
 import { today } from '../../lib/dateUtils';
 import { buildExportRows, serializeCsv, EXPORT_HEADER } from '../../lib/csvExport';
 import { SavedInfo } from '../../App';
+import UnterschriftModal from '../faelle/UnterschriftModal';
 
 interface Props {
   entries: FunnelEntry[];
@@ -10,7 +11,7 @@ interface Props {
   benutzer: string;
   standortQuelle: string;
   benutzerQuelle: string;
-  addEntry: (p: { standort: Standort; bereich: 'Empfang'; mitarbeiter: string; werttyp: Werttyp; standort_quelle?: string; benutzer_quelle?: string }) => Promise<void>;
+  addEntry: (p: { standort: Standort; bereich: 'Empfang'; mitarbeiter: string; werttyp: Werttyp; standort_quelle?: string; benutzer_quelle?: string }) => Promise<string | null>;
   removeEntry: (id: string) => Promise<void>;
   decrementOrRemove: (p: { standort: Standort; bereich: 'Empfang'; mitarbeiter: string; werttyp: Werttyp }) => Promise<void>;
   onSaved: (info: SavedInfo) => void;
@@ -37,6 +38,8 @@ const FUNNEL_ROW3: { werttyp: Werttyp; hint: string }[] = [
 export default function Empfang({ entries, standort, benutzer, standortQuelle, benutzerQuelle, istLeitung, addEntry, removeEntry, decrementOrRemove, onSaved, onOpenUserModal }: Props) {
   const mitarbeiter = benutzer;
   const [flashTile, setFlashTile] = useState<string | null>(null);
+  // Fallliste: nach "Unterlagen unterzeichnet" direkt fragen, wessen Unterlagen es sind.
+  const [unterschriftEntry, setUnterschriftEntry] = useState<string | null>(null);
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isLongPress = useRef(false);
 
@@ -50,8 +53,11 @@ export default function Empfang({ entries, standort, benutzer, standortQuelle, b
   const handleTap = useCallback((werttyp: Werttyp) => {
     if (!mitarbeiter) return;
     flash(werttyp);
-    addEntry({ standort, bereich: 'Empfang', mitarbeiter, werttyp, standort_quelle: standortQuelle, benutzer_quelle: benutzerQuelle });
+    const gespeichert = addEntry({ standort, bereich: 'Empfang', mitarbeiter, werttyp, standort_quelle: standortQuelle, benutzer_quelle: benutzerQuelle });
     onSaved({ ereignis: WERTTYP_LABELS[werttyp], standort, bereich: 'Empfang', werttyp });
+    if (werttyp === 'unterschriebene_unterlagen') {
+      gespeichert.then((id) => { if (id) setUnterschriftEntry(id); });
+    }
   }, [standort, mitarbeiter, standortQuelle, benutzerQuelle, addEntry, onSaved]);
 
   const handleLongPress = useCallback((werttyp: Werttyp) => {
@@ -176,6 +182,9 @@ export default function Empfang({ entries, standort, benutzer, standortQuelle, b
           </div>
         ))}
       </div>
+      {unterschriftEntry && (
+        <UnterschriftModal entryId={unterschriftEntry} standort={standort} onClose={() => setUnterschriftEntry(null)} />
+      )}
     </div>
   );
 }
