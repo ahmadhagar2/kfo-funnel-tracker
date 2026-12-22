@@ -25,6 +25,22 @@ export interface Fall {
   notiz: string | null;
 }
 
+// Antwort des Servers, wenn eine Pat.-Nr. schon einen Fall hat.
+export interface Konflikt {
+  id: string;
+  patientennummer: string;
+  status: FallStatus;
+  pb_datum: string;
+  arzt: string;
+  standort: Standort;
+  kostentraeger: 'privat' | 'gkv' | null;
+}
+
+export function konfliktAus(e: unknown): Konflikt | null {
+  const b = (e as { body?: { konflikt?: Konflikt } })?.body;
+  return b?.konflikt ?? null;
+}
+
 export interface OffeneUnterschrift {
   id: string;
   datum: string;

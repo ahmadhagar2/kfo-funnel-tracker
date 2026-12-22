@@ -1168,3 +1168,9 @@ table.kohorten th { color: var(--text-muted); font-weight: 600; }
 .pb-patient .chip { min-height: 44px; padding: 8px 14px; border-radius: 22px; border: 1px solid var(--border); background: var(--surface); font-size: 15px; font-weight: 600; cursor: pointer; }
 .pb-patient .chip.aktiv { background: var(--purple); color: #fff; border-color: var(--purple); }
 .pb-patient + .pb-context { margin-bottom: 16px; }
+.konflikt-knoepfe { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.konflikt-knoepfe button {
+  min-height: 56px; padding: 10px 16px; border-radius: var(--radius); border: 1px solid var(--border);
+  background: var(--surface); color: var(--text); font-size: 17px; font-weight: 700; text-align: left; cursor: pointer;
+}
+.konflikt-knoepfe button span { display: block; font-size: 13px; font-weight: 400; opacity: 0.8; margin-top: 2px; }

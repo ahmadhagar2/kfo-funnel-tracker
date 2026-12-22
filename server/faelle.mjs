@@ -25,10 +25,43 @@ const WV = {
 };
 
 export class Antwort extends Error {
-  constructor(status, message) {
+  constructor(status, message, konflikt) {
     super(message);
     this.status = status;
+    this.konflikt = konflikt;
   }
+}
+
+// Gibt es zu dieser Nummer schon einen Fall? Dann wird nie still neu angelegt, sondern gefragt:
+// Folgegespräch zum selben Plan, neuer Behandlungsplan oder Nummer falsch.
+async function bestehenderFall(client, nr, ausserId = null) {
+  const { rows } = await client.query(
+    `select * from faelle where patientennummer = $1 and status not in ('unzugeordnet', 'verworfen')
+       and ($2::uuid is null or id <> $2) order by erstellt_am desc limit 1 for update`,
+    [nr, ausserId]
+  );
+  return rows[0] || null;
+}
+
+function konfliktFehler(f) {
+  return new Antwort(409, `Pat.-Nr. ${f.patientennummer} gibt es schon.`, {
+    id: f.id, patientennummer: f.patientennummer, status: f.status, pb_datum: f.pb_datum,
+    arzt: f.arzt, standort: f.standort, kostentraeger: f.kostentraeger,
+  });
+}
+
+// Folgegespräch: kein neuer Fall. Offene, ruhende oder abgelehnte Fälle laufen ab heute wieder,
+// angenommene (unterschrieben / Termin vereinbart) bleiben, wie sie sind; das Gespräch wird protokolliert.
+async function folgegespraech(client, fall, heute, userId) {
+  if (['offen', 'ruhend', 'abgelehnt'].includes(fall.status)) {
+    const tage = WV[fall.kostentraeger] ?? WV.privat;
+    return aendern(client, fall, {
+      status: 'offen', grund: 'folgegespraech', ablehnungsgrund: null, versuche_in_folge: 0,
+      wiedervorlage: plusWerktage(heute, tage), offen_seit: heute,
+    }, { knopf: 'folgegespraech', userId });
+  }
+  await ereignis(client, fall.id, 'knopf', 'folgegespraech', null, userId);
+  return fall;
 }
 
 const istDatum = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s));
@@ -87,13 +120,22 @@ async function ereignis(client, fallId, art, knopf, nachher, userId) {
 // direkt zugeordnet; ohne Kostenträger steht er mit vorausgefüllter Nummer unter "Zuordnen".
 export async function platzhalterAnlegen(client, entry, userId, arztAngaben = {}) {
   const nr = arztAngaben.patientennummer ? normNummer(arztAngaben.patientennummer) : null;
+  const wahl = arztAngaben.bestehend; // 'folge' | 'neu' | undefined
+  if (nr) {
+    const best = await bestehenderFall(client, nr);
+    if (best && !['folge', 'neu'].includes(wahl)) throw konfliktFehler(best);
+    if (best && wahl === 'folge') {
+      await folgegespraech(client, best, entry.datum, userId);
+      return;
+    }
+  }
   const { rows } = await client.query(
-    `insert into faelle (standort, pb_entry_id, pb_datum, arzt, patientennummer) values ($1, $2, $3, $4, $5) returning *`,
-    [entry.standort, entry.id, entry.datum, entry.mitarbeiter, nr]
+    `insert into faelle (standort, pb_entry_id, pb_datum, arzt, patientennummer, grund) values ($1, $2, $3, $4, $5, $6) returning *`,
+    [entry.standort, entry.id, entry.datum, entry.mitarbeiter, nr, nr && wahl === 'neu' ? 'neuer_plan' : null]
   );
   await ereignis(client, rows[0].id, 'angelegt', nr ? 'arzt_tipp_mit_nummer' : 'arzt_tipp', nr ? { patientennummer: nr } : null, userId);
   if (nr && ['privat', 'gkv'].includes(arztAngaben.kostentraeger)) {
-    await knopfAnwenden(client, rows[0], 'zuordnen', { patientennummer: nr, art: arztAngaben.kostentraeger }, entry.datum, userId);
+    await knopfAnwenden(client, rows[0], 'zuordnen', { patientennummer: nr, art: arztAngaben.kostentraeger, bestehend: 'neu' }, entry.datum, userId);
   }
 }
 
@@ -148,6 +190,14 @@ async function knopfAnwenden(client, fall, knopf, p, heute, userId) {
       if (!nr) throw new Antwort(400, 'Patientennummer: bis zu 8 Ziffern');
       const art = p.art; // 'privat' | 'gkv' | 'sofort'
       if (!['privat', 'gkv', 'sofort'].includes(art)) throw new Antwort(400, 'Kostenträger fehlt');
+      // Nummer schon vorhanden? Rückfrage, außer der Arzt hat für diese Nummer schon "neuer Plan" gewählt.
+      const vomArztBestaetigt = fall.grund === 'neuer_plan' && fall.patientennummer === nr;
+      const best = await bestehenderFall(client, nr, fall.id);
+      if (best && !vomArztBestaetigt && !['folge', 'neu'].includes(p.bestehend)) throw konfliktFehler(best);
+      if (best && p.bestehend === 'folge') {
+        await aendern(client, fall, { status: 'verworfen', grund: 'folgegespraech' }, opt);
+        return folgegespraech(client, best, heute, userId);
+      }
       // Gleiche Nummer mit offenem Fall: alter Fall wird abgelöst, neuer Fall bekommt die nächste Version.
       const alt = await client.query(
         `select * from faelle where patientennummer = $1 and status = any($2) and id <> $3 for update`,
@@ -156,8 +206,8 @@ async function knopfAnwenden(client, fall, knopf, p, heute, userId) {
       for (const a of alt.rows) {
         await aendern(client, a, { status: 'verworfen', grund: 'neue_version', wiedervorlage: null }, { knopf: 'neue_version', userId, art: 'system' });
       }
-      const v = await client.query('select coalesce(max(version), 0) + 1 as v from faelle where patientennummer = $1', [nr]);
-      const basis = { patientennummer: nr, version: v.rows[0].v, klaeren: null };
+      const v = await client.query('select coalesce(max(version), 0) + 1 as v from faelle where patientennummer = $1 and id <> $2', [nr, fall.id]);
+      const basis = { patientennummer: nr, version: v.rows[0].v, klaeren: null, grund: null };
       if (art === 'sofort') {
         const kt = ['privat', 'gkv'].includes(p.kostentraeger) ? p.kostentraeger : null;
         return aendern(client, fall, {
@@ -268,7 +318,7 @@ export function registerFaelle(app, { pool, broadcast, requireLogin, berlinNow, 
     try {
       await fn(req, res);
     } catch (err) {
-      if (err instanceof Antwort) return res.status(err.status).json({ error: err.message });
+      if (err instanceof Antwort) return res.status(err.status).json({ error: err.message, konflikt: err.konflikt });
       if (err.code === '23505') return res.status(409).json({ error: 'Für diese Patientennummer gibt es bereits einen offenen Fall.' });
       throw err;
     }

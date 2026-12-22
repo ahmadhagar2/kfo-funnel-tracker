@@ -1,4 +1,6 @@
 import { useState, useMemo, useRef } from 'react';
+import { Konflikt, konfliktAus } from '../../lib/faelle';
+import KonfliktAuswahl from '../faelle/KonfliktAuswahl';
 import { FunnelEntry, Standort } from '../../types';
 import { today, weekRange, monthRange } from '../../lib/dateUtils';
 import { filterByRange, planbesprechungenSum } from '../../lib/kpi';
@@ -19,6 +21,7 @@ interface Props {
     benutzer_quelle?: string;
     patientennummer?: string;
     kostentraeger?: 'privat' | 'gkv';
+    bestehend?: 'folge' | 'neu';
   }) => Promise<string | null>;
   removeEntry: (id: string) => Promise<void>;
   onSaved: (info: SavedInfo) => void;
@@ -30,6 +33,7 @@ export default function Planbesprechung({ entries, standort, benutzer, standortQ
   // Fallliste: Arzt trägt die Pat.-Nr. gleich mit ein (Kostenträger optional).
   const [nr, setNr] = useState('');
   const [kt, setKt] = useState<'privat' | 'gkv' | null>(null);
+  const [konflikt, setKonflikt] = useState<Konflikt | null>(null);
   const [lastEntry, setLastEntry] = useState<string | null>(null);
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const didLongPress = useRef(false);
@@ -71,24 +75,38 @@ export default function Planbesprechung({ entries, standort, benutzer, standortQ
     if (holdTimer.current) clearTimeout(holdTimer.current);
   };
 
-  const handleClick = async () => {
-    if (didLongPress.current) return;
+  const speichern = async (bestehend?: 'folge' | 'neu') => {
     if (!arzt) return;
-    const id = await addEntry({
-      standort,
-      bereich: 'Planbesprechungszimmer',
-      mitarbeiter: arzt,
-      werttyp: 'planbesprechung',
-      standort_quelle: standortQuelle,
-      benutzer_quelle: benutzerQuelle,
-      patientennummer: nr || undefined,
-      kostentraeger: nr && kt ? kt : undefined,
-    });
+    let id: string | null;
+    try {
+      id = await addEntry({
+        standort,
+        bereich: 'Planbesprechungszimmer',
+        mitarbeiter: arzt,
+        werttyp: 'planbesprechung',
+        standort_quelle: standortQuelle,
+        benutzer_quelle: benutzerQuelle,
+        patientennummer: nr || undefined,
+        kostentraeger: nr && kt ? kt : undefined,
+        bestehend,
+      });
+    } catch (e) {
+      const k = konfliktAus(e);
+      if (k) { setKonflikt(k); return; }
+      throw e;
+    }
+    setKonflikt(null);
     if (!id) return;
-    setLastEntry(new Date().toLocaleTimeString('de-DE', { hour12: false }).slice(0, 5) + ' Uhr' + (nr ? ` · Pat.-Nr. ${nr.padStart(8, '0')}` : ' · ohne Nummer'));
+    const zusatz = nr ? ` · Pat.-Nr. ${nr.padStart(8, '0')}${bestehend === 'folge' ? ' (Folgegespräch)' : ''}` : ' · ohne Nummer';
+    setLastEntry(new Date().toLocaleTimeString('de-DE', { hour12: false }).slice(0, 5) + ' Uhr' + zusatz);
     setNr('');
     setKt(null);
     onSaved({ ereignis: 'Planbesprechung', standort, bereich: 'Planbesprechungszimmer', werttyp: 'planbesprechung' });
+  };
+
+  const handleClick = async () => {
+    if (didLongPress.current) return;
+    await speichern();
   };
 
   return (
@@ -136,6 +154,10 @@ export default function Planbesprechung({ entries, standort, benutzer, standortQ
         </span>
       </button>
       <p className="pb-context">wird gespeichert für: {standort} · {arzt}</p>
+
+      {konflikt && (
+        <KonfliktAuswahl konflikt={konflikt} onWahl={(w) => speichern(w)} onKorrigieren={() => setKonflikt(null)} />
+      )}
 
       {lastEntry && (
         <p className="pb-last-entry">Letzter Eintrag: {lastEntry}</p>

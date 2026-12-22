@@ -65,10 +65,12 @@ await t('Kurze Nummer wird auf 8 Stellen aufgefüllt, Buchstaben abgelehnt', asy
   assert.match(r.patientennummer, /^0000\d{4}$/); assert.equal(r.kostentraeger, 'gkv');
 });
 
-await t('Gleiche Nummer mit offenem Fall: alter Fall abgelöst, Version 2', async () => {
+await t('Gleiche Nummer: Rückfrage; bei neuem Plan alter Fall abgelöst, Version 2', async () => {
   ok(await arzt.post('/entries', { standort: S, bereich: 'Planbesprechungszimmer', werttyp: 'planbesprechung' }), 201);
   const f = (await heute()).zuordnen.find((x) => !x.altfall);
-  const r = ok(await empfang.post(`/faelle/${f.id}/aktion`, { knopf: 'zuordnen', patientennummer: nummer, art: 'privat' }));
+  const k = await empfang.post(`/faelle/${f.id}/aktion`, { knopf: 'zuordnen', patientennummer: nummer, art: 'privat' });
+  assert.equal(k.status, 409); assert.equal(k.body.konflikt.id, privatFall.id, 'Rückfrage statt stiller Neuanlage');
+  const r = ok(await empfang.post(`/faelle/${f.id}/aktion`, { knopf: 'zuordnen', patientennummer: nummer, art: 'privat', bestehend: 'neu' }));
   assert.equal(r.version, 2);
   const such = ok(await empfang.get('/faelle/suche?nr=' + nummer.slice(-5)));
   const alt = such.find((x) => x.id === privatFall.id);
@@ -183,7 +185,7 @@ await t('Arzt trägt Pat.-Nr. und Kostenträger ein -> Fall direkt offen', async
   const h = await heute();
   assert.ok(!h.zuordnen.some((x) => x.pb_entry_id === id), 'nicht mehr unter Zuordnen');
   const f = ok(await empfang.get('/faelle/suche?nr=' + n1)).find((x) => x.pb_entry_id === id);
-  assert.equal(f.status, 'offen'); assert.equal(f.kostentraeger, 'privat');
+  assert.equal(f.status, 'offen'); assert.equal(f.kostentraeger, 'privat'); assert.equal(f.version, 1);
 });
 
 await t('Arzt trägt nur Pat.-Nr. ein -> Zuordnen mit vorausgefüllter Nummer', async () => {
@@ -197,5 +199,45 @@ await t('Ungültige Nummer vom Arzt: nichts gespeichert', async () => {
   const vor = (await heute()).zuordnen.length;
   ok(await arzt.post('/entries', { standort: S, bereich: 'Planbesprechungszimmer', werttyp: 'planbesprechung', patientennummer: '12x' }), 400);
   assert.equal((await heute()).zuordnen.length, vor);
+});
+
+await t('Arzt gibt vorhandene Nummer ein: Rückfrage, nichts gespeichert', async () => {
+  const n1 = nr();
+  ok(await arzt.post('/entries', { standort: S, bereich: 'Planbesprechungszimmer', werttyp: 'planbesprechung', patientennummer: n1, kostentraeger: 'privat' }), 201);
+  const vorEintraege = (await arzt.get('/entries?limit=1000')).body.entries.length;
+  const k = await arzt.post('/entries', { standort: S, bereich: 'Planbesprechungszimmer', werttyp: 'planbesprechung', patientennummer: n1, kostentraeger: 'privat' });
+  assert.equal(k.status, 409); assert.equal(k.body.konflikt.patientennummer, n1);
+  assert.equal((await arzt.get('/entries?limit=1000')).body.entries.length, vorEintraege, 'kein Eintrag bei offener Rückfrage');
+});
+
+await t('Folgegespräch (Arzt): kein neuer Fall, abgelehnter Fall läuft wieder', async () => {
+  const n1 = nr();
+  ok(await arzt.post('/entries', { standort: S, bereich: 'Planbesprechungszimmer', werttyp: 'planbesprechung', patientennummer: n1, kostentraeger: 'gkv' }), 201);
+  let f = ok(await empfang.get('/faelle/suche?nr=' + n1))[0];
+  ok(await empfang.post(`/faelle/${f.id}/aktion`, { knopf: 'kein_interesse', grund: 'kosten' }));
+  ok(await arzt.post('/entries', { standort: S, bereich: 'Planbesprechungszimmer', werttyp: 'planbesprechung', patientennummer: n1, bestehend: 'folge' }), 201);
+  const alle = ok(await empfang.get('/faelle/suche?nr=' + n1));
+  assert.equal(alle.length, 1, 'kein Doppelfall');
+  assert.equal(alle[0].status, 'offen'); assert.equal(alle[0].grund, 'folgegespraech'); assert.equal(alle[0].version, 1);
+});
+
+await t('Folgegespräch (Empfang beim Zuordnen): Platzhalter verschwindet, kein Doppelfall', async () => {
+  const n1 = nr();
+  ok(await arzt.post('/entries', { standort: S, bereich: 'Planbesprechungszimmer', werttyp: 'planbesprechung', patientennummer: n1, kostentraeger: 'privat' }), 201);
+  const { id } = ok(await arzt.post('/entries', { standort: S, bereich: 'Planbesprechungszimmer', werttyp: 'planbesprechung' }), 201);
+  const p = (await heute()).zuordnen.find((x) => x.pb_entry_id === id);
+  assert.equal((await empfang.post(`/faelle/${p.id}/aktion`, { knopf: 'zuordnen', patientennummer: n1, art: 'privat' })).status, 409);
+  ok(await empfang.post(`/faelle/${p.id}/aktion`, { knopf: 'zuordnen', patientennummer: n1, art: 'privat', bestehend: 'folge' }));
+  assert.ok(!(await heute()).zuordnen.some((x) => x.id === p.id));
+  assert.equal(ok(await empfang.get('/faelle/suche?nr=' + n1)).length, 1);
+});
+
+await t('Arzt wählt "Neuer Plan" nur mit Nummer: Empfang wird nicht erneut gefragt', async () => {
+  const n1 = nr();
+  ok(await arzt.post('/entries', { standort: S, bereich: 'Planbesprechungszimmer', werttyp: 'planbesprechung', patientennummer: n1, kostentraeger: 'privat' }), 201);
+  const { id } = ok(await arzt.post('/entries', { standort: S, bereich: 'Planbesprechungszimmer', werttyp: 'planbesprechung', patientennummer: n1, bestehend: 'neu' }), 201);
+  const p = (await heute()).zuordnen.find((x) => x.pb_entry_id === id);
+  const r = ok(await empfang.post(`/faelle/${p.id}/aktion`, { knopf: 'zuordnen', patientennummer: n1, art: 'gkv' }));
+  assert.equal(r.version, 2);
 });
 console.log(`${n} Tests bestanden`);

@@ -214,7 +214,7 @@ app.get('/api/entries', requireLogin, async (req, res) => {
 });
 
 app.post('/api/entries', requireLogin, async (req, res) => {
-  const { standort, bereich, werttyp, standort_quelle, benutzer_quelle, patientennummer, kostentraeger } = req.body || {};
+  const { standort, bereich, werttyp, standort_quelle, benutzer_quelle, patientennummer, kostentraeger, bestehend } = req.body || {};
   if (!STANDORTE.includes(standort) || !BEREICHE.includes(bereich) || !WERTTYPEN.includes(werttyp)) {
     return res.status(400).json({ error: 'Ungültige Angaben' });
   }
@@ -237,12 +237,12 @@ app.post('/api/entries', requireLogin, async (req, res) => {
     id = rows[0].id;
     // Fallliste: jeder Arzt-Tipp "Planbesprechung" legt einen Platzhalter an.
     if (werttyp === 'planbesprechung') {
-      await platzhalterAnlegen(client, { id, standort, datum, mitarbeiter: req.user.name }, req.user.id, { patientennummer, kostentraeger });
+      await platzhalterAnlegen(client, { id, standort, datum, mitarbeiter: req.user.name }, req.user.id, { patientennummer, kostentraeger, bestehend });
     }
     await client.query('commit');
   } catch (err) {
     await client.query('rollback');
-    if (err instanceof Antwort) return res.status(err.status).json({ error: err.message });
+    if (err instanceof Antwort) return res.status(err.status).json({ error: err.message, konflikt: err.konflikt });
     throw err;
   } finally {
     client.release();

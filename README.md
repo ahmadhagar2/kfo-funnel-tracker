@@ -73,7 +73,7 @@ Auswertung im Dashboard: Annahmequote je PB-Monat nach 30 und 90 Tagen, Privat/G
 
 Datenschutz: gespeichert werden nur Pat.-Nr., Kostenträger, Daten und Knopfdrücke (mit Person und Zeit in `fall_ereignisse`). Keine Namen, keine Diagnosen, keine Beträge, keine externen Dienste, **keine Nachrichten an Patienten**.
 
-Gelöschte Tipps: ein noch nicht zugeordneter Platzhalter verschwindet mit dem Arzt-Tipp; ein zugeordneter Fall landet unter *Klären*. Gleiche Pat.-Nr. bei offenem Fall: alter Fall wird abgelöst, neuer bekommt Version 2.
+Gelöschte Tipps: ein noch nicht zugeordneter Platzhalter verschwindet mit dem Arzt-Tipp; ein zugeordneter Fall landet unter *Klären*. Pat.-Nr. schon vorhanden (Arzt oder Empfang): nie stille Neuanlage, sondern Rückfrage mit einem Tipp. *Folgegespräch* = kein neuer Fall, offener/ruhender/abgelehnter Fall läuft ab heute wieder (angenommene bleiben angenommen); *Neuer Behandlungsplan* = neuer Fall mit Version 2, ein noch offener alter Fall wird abgelöst; *Nummer falsch* = zurück, nichts gespeichert. Der PB-Tipp zählt in allen Fällen als Planbesprechung.
 
 Start: der erste Serverstart speichert den Starttag (`system_status.fallliste_start`, optional `FALLLISTE_START=YYYY-MM-DD`). Fälle vor dem Start werden nicht nachgetragen.
 

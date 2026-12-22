@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
-import { api, post, del } from '../lib/api';
+import { api, post, del, ApiError } from '../lib/api';
 import { FunnelEntry, Werttyp, Standort, Bereich } from '../types';
 import { today } from '../lib/dateUtils';
 
@@ -74,6 +74,7 @@ export function useEntries(enabled: boolean) {
       benutzer_quelle?: string;
       patientennummer?: string;
       kostentraeger?: 'privat' | 'gkv';
+      bestehend?: 'folge' | 'neu';
     }) => {
       // mitarbeiter, Datum und Uhrzeit setzt der Server (angemeldete Person, Zeitzone Berlin).
       try {
@@ -85,11 +86,14 @@ export function useEntries(enabled: boolean) {
           benutzer_quelle: params.benutzer_quelle ?? 'login',
           patientennummer: params.patientennummer || undefined,
           kostentraeger: params.kostentraeger,
+          bestehend: params.bestehend,
         });
         return r.id;
       } catch (error) {
+        // Pat.-Nr. schon vorhanden: Rückfrage übernimmt die aufrufende Ansicht.
+        if (error instanceof ApiError && error.body.konflikt) throw error;
         console.error('Error adding entry:', error);
-        alert('Eintrag konnte nicht gespeichert werden. Bitte erneut tippen.');
+        alert(error instanceof ApiError && error.status === 400 ? error.message : 'Eintrag konnte nicht gespeichert werden. Bitte erneut tippen.');
         return null;
       }
     },

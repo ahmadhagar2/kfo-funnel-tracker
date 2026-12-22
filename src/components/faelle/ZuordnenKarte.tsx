@@ -1,11 +1,14 @@
 import { useState } from 'react';
-import { Fall, fallApi, datumKurz } from '../../lib/faelle';
+import { Fall, fallApi, datumKurz, Konflikt, konfliktAus } from '../../lib/faelle';
+import KonfliktAuswahl from './KonfliktAuswahl';
 
 // Platzhalter aus dem Arzt-Tipp: Nummer aus der iVoris-Tagesliste abtippen, Kostenträger tippen, fertig.
 
 export default function ZuordnenKarte({ fall, onFertig }: { fall: Fall; onFertig: (t: string) => void }) {
   const [nr, setNr] = useState(fall.patientennummer ?? '');
   const [busy, setBusy] = useState(false);
+  // Rückfrage, falls die Nummer schon einen Fall hat; merkt sich den gedrückten Knopf.
+  const [konflikt, setKonflikt] = useState<{ k: Konflikt; a: 'privat' | 'gkv' | 'sofort'; text: string } | null>(null);
   const gueltig = /^[0-9]{1,8}$/.test(nr);
 
   const los = async (knopf: string, p: Record<string, unknown>, text: string) => {
@@ -13,15 +16,18 @@ export default function ZuordnenKarte({ fall, onFertig }: { fall: Fall; onFertig
     setBusy(true);
     try {
       await fallApi.aktion(fall.id, knopf, p);
+      setKonflikt(null);
       onFertig(text + (p.patientennummer ? ` · ${String(p.patientennummer).padStart(8, '0')}` : ''));
     } catch (e) {
-      alert((e as Error).message);
+      const k = konfliktAus(e);
+      if (k && knopf === 'zuordnen') setKonflikt({ k, a: p.art as 'privat' | 'gkv' | 'sofort', text });
+      else alert((e as Error).message);
     } finally {
       setBusy(false);
     }
   };
-  const zuordnen = (a: 'privat' | 'gkv' | 'sofort', text: string) =>
-    los('zuordnen', { patientennummer: nr, art: a }, text);
+  const zuordnen = (a: 'privat' | 'gkv' | 'sofort', text: string, bestehend?: 'folge' | 'neu') =>
+    los('zuordnen', { patientennummer: nr, art: a, bestehend }, bestehend === 'folge' ? 'Folgegespräch' : text);
 
   return (
     <div className="fall-karte zuordnen">
@@ -45,6 +51,13 @@ export default function ZuordnenKarte({ fall, onFertig }: { fall: Fall; onFertig
         <span className="spacer" />
         <button className="link" disabled={busy} onClick={() => los('kein_fall', {}, 'Kein Fall')}>Kein Fall</button>
       </div>
+      {konflikt && (
+        <KonfliktAuswahl
+          konflikt={konflikt.k}
+          onWahl={(w) => zuordnen(konflikt.a, konflikt.text, w)}
+          onKorrigieren={() => setKonflikt(null)}
+        />
+      )}
     </div>
   );
 }

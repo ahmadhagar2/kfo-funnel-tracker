@@ -1,7 +1,7 @@
 // Schlanker Client für die eigene API (gleiche Herkunft, Sitzung per Cookie).
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  constructor(public status: number, message: string, public body: Record<string, unknown> = {}) {
     super(message);
   }
 }
@@ -19,7 +19,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   });
   if (res.status === 401 && path !== '/login' && path !== '/me') onUnauthorized?.();
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError(res.status, body.error || 'Fehler ' + res.status);
+  if (!res.ok) throw new ApiError(res.status, body.error || 'Fehler ' + res.status, body);
   return body as T;
 }
 
